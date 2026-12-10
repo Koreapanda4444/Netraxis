@@ -43,6 +43,12 @@ jobs:
               inventory = json.loads(report.stdout)
               if inventory['status'] != 'observed' or inventory['interfaces'] < 1:
                   raise SystemExit(f'No native interfaces observed: {inventory}')
+              for section in ('routes', 'dns', 'traffic'):
+                  if inventory['sections'][section]['status'] not in ('observed', 'partial'):
+                      raise SystemExit(f'Native {section} collection failed: {inventory["sections"][section]}')
+              if len(inventory['capabilities']) != 19:
+                  raise SystemExit('The platform capability report is incomplete')
+              print(json.dumps(inventory, indent=2))
               process = subprocess.Popen([str(binary.resolve())], env=environment)
               try:
                   code = process.wait(timeout=3)

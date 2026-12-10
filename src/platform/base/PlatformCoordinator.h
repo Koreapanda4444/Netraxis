@@ -14,7 +14,17 @@ struct PlatformSnapshot {
     PlatformSection<NetworkInterface> interfaces;
     PlatformSection<Route> routes;
     PlatformSection<ResolverConfiguration> resolvers;
+    PlatformSection<DhcpLease> leases;
+    PlatformSection<NeighborRecord> neighbors;
+    PlatformSection<WiFiObservation> wifi;
+    PlatformSection<SocketObservation> sockets;
+    PlatformSection<InterfaceCounters> traffic;
+    PlatformSection<FirewallInventory> firewall;
+    PlatformSection<ProxyObservation> proxy;
+    PlatformSection<NetworkOwnership> ownership;
+    PlatformSection<RoutingRule> routingRules;
 };
+PlatformSnapshot readPlatformSnapshot(INetworkPlatform &platform, const TaskContext &context);
 class PlatformCoordinator final : public QObject {
     Q_OBJECT
   public:

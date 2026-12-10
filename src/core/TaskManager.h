@@ -14,9 +14,11 @@ class TaskContext final {
     TaskContext(std::shared_ptr<std::atomic_bool> token, QDeadlineTimer deadline)
         : token_(std::move(token)), deadline_(deadline) {}
     Status check() const;
-    qint64 remainingTimeMs() const {
-        return deadline_.remainingTime();
+    TaskContext bounded(qint64 timeoutMs) const {
+        const auto remaining = remainingTimeMs();
+        return TaskContext(token_, QDeadlineTimer(remaining < 0 ? timeoutMs : qMin(remaining, timeoutMs)));
     }
+    qint64 remainingTimeMs() const { return deadline_.remainingTime(); }
 
   private:
     std::shared_ptr<std::atomic_bool> token_;
@@ -31,9 +33,7 @@ class TaskManager final : public QObject {
     ~TaskManager() override;
     Result<quint64> submit(Work work, int timeoutMs = 10000);
     Status setConcurrency(int limit);
-    int pendingCount() const {
-        return int(tokens_.size());
-    }
+    int pendingCount() const { return int(tokens_.size()); }
     void cancel(quint64 id);
     void shutdown();
   signals:

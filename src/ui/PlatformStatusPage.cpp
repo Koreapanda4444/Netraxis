@@ -6,6 +6,8 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QTableWidget>
+#include <QTabWidget>
+#include <QJsonDocument>
 #include <QVBoxLayout>
 namespace netraxis {
 namespace {
@@ -60,14 +62,54 @@ PlatformStatusPage::PlatformStatusPage(TaskManager &tasks, int timeoutMs, QWidge
     actions->addWidget(cancel_);
     actions->addStretch();
     layout->addLayout(actions);
-    capabilities_ = table({tr("Feature"), tr("Support / permission"), tr("Collection"), tr("Reason")},
-                          "platformCapabilities", this);
-    capabilities_->setMinimumHeight(260);
-    layout->addWidget(capabilities_);
-    layout->addWidget(new QLabel(tr("<h3>Observed interfaces</h3>"), this));
-    interfaces_ = table({tr("Interface"), tr("Native ID"), tr("Link state"), tr("Addresses"), tr("Source")},
-                        "platformInterfaces", this);
-    layout->addWidget(interfaces_);
+    auto *tabs = new QTabWidget(this);
+    tabs->setObjectName("platformDetails");
+    layout->addWidget(tabs);
+    auto detail = [&](const QString &key, const QString &title, const QStringList &columns) {
+        auto *page = new QWidget(tabs);
+        auto *box = new QVBoxLayout(page);
+        auto *state = plain(page);
+        state->setText(tr("Collection has not run."));
+        box->addWidget(state);
+        auto *grid = table(columns, "platform" + key, page);
+        box->addWidget(grid);
+        tabs->addTab(page, title);
+        detailTables_.insert(key, grid);
+        detailStates_.insert(key, state);
+        return grid;
+    };
+    interfaces_ = detail("Interfaces", tr("Interfaces"),
+                         {tr("Interface"), tr("Native ID"), tr("Link state"), tr("Addresses"), tr("Source"),
+                          tr("MAC"), tr("MTU")});
+    detail("Routes", tr("Routes"),
+           {tr("Destination"), tr("Gateway"), tr("Interface"), tr("Metric"), tr("Table"), tr("Source")});
+    detail("DNS", tr("DNS"),
+           {tr("Interface / scope"), tr("Configured servers"), tr("Observed system servers"),
+            tr("Search domains"), tr("Source")});
+    detail("Neighbors", tr("Neighbors"),
+           {tr("Interface"), tr("Address"), tr("MAC"), tr("State"), tr("Source")});
+    detail("WiFi", tr("Wi-Fi"),
+           {tr("Interface"), tr("Association"), tr("SSID"), tr("BSSID"), tr("Signal dBm"), tr("Channel"),
+            tr("Transmit bit/s"), tr("Limitation")});
+    detail("Sockets", tr("Sockets"),
+           {tr("Protocol"), tr("Local address"), tr("Port"), tr("Remote address"), tr("Port"), tr("State"),
+            tr("PID"), tr("Executable"), tr("Source")});
+    detail("Traffic", tr("Traffic"),
+           {tr("Interface"), tr("Received bytes"), tr("Transmitted bytes"), tr("Receive B/s"),
+            tr("Transmit B/s"), tr("Counter reset"), tr("Source")});
+    detail("DHCP", tr("DHCP"),
+           {tr("Interface"), tr("Address"), tr("Server"), tr("Acquired"), tr("Expires"), tr("Source")});
+    detail("Firewall", tr("Firewall"),
+           {tr("Name"), tr("Direction"), tr("Action"), tr("Protocol"), tr("Local ports"), tr("Application"),
+            tr("Owner"), tr("Native details")});
+    detail("Proxy", tr("Proxy"), {tr("Source"), tr("System settings")});
+    detail("Ownership", tr("Network services"),
+           {tr("Interface"), tr("Manager / service"), tr("Managed"), tr("Persistent configuration")});
+    detail("Policy", tr("Routing policy"),
+           {tr("Family"), tr("Priority"), tr("Table"), tr("Source prefix"), tr("Destination prefix"),
+            tr("Action"), tr("Selectors")});
+    capabilities_ = detail("Capabilities", tr("Capabilities"),
+                           {tr("Feature"), tr("Support / permission"), tr("Collection"), tr("Reason")});
     auto created =
         platform_ ? Result<std::shared_ptr<INetworkPlatform>>::success(platform_) : createNetworkPlatform();
     if (!created) {
@@ -130,9 +172,7 @@ PlatformStatusPage::~PlatformStatusPage() {
     if (coordinator_)
         coordinator_->stop();
 }
-void PlatformStatusPage::setTimeout(int value) {
-    timeoutMs_ = qBound(500, value, 120000);
-}
+void PlatformStatusPage::setTimeout(int value) { timeoutMs_ = qBound(500, value, 120000); }
 void PlatformStatusPage::refresh() {
     if (!coordinator_ || refreshing_)
         return;
@@ -186,9 +226,159 @@ void PlatformStatusPage::display(const PlatformSnapshot &snapshot) {
             feature.state = snapshot.routes.state;
         else if (feature.feature == PlatformFeature::Resolvers)
             feature.state = snapshot.resolvers.state;
+        else if (feature.feature == PlatformFeature::Dhcp)
+            feature.state = snapshot.leases.state;
+        else if (feature.feature == PlatformFeature::Neighbors)
+            feature.state = snapshot.neighbors.state;
+        else if (feature.feature == PlatformFeature::WiFi)
+            feature.state = snapshot.wifi.state;
+        else if (feature.feature == PlatformFeature::Sockets || feature.feature == PlatformFeature::Processes)
+            feature.state = snapshot.sockets.state;
+        else if (feature.feature == PlatformFeature::Traffic)
+            feature.state = snapshot.traffic.state;
+        else if (feature.feature == PlatformFeature::Proxy)
+            feature.state = snapshot.proxy.state;
+        else if (feature.feature == PlatformFeature::Firewall)
+            feature.state = snapshot.firewall.state;
     }
     capabilities(std::move(report));
-    interfaces_->setRowCount(0);
+    for (auto *grid : detailTables_)
+        if (grid != capabilities_)
+            grid->setRowCount(0);
+    QHash<QUuid, QString> names;
+    QHash<QString, QString> nativeNames;
+    if (snapshot.interfaces.observations)
+        for (const auto &item : *snapshot.interfaces.observations) {
+            names.insert(item.value.id, item.value.name);
+            nativeNames.insert(item.value.nativeId, item.value.name);
+        }
+    auto append = [&](const QString &key, const QStringList &values) {
+        auto *grid = detailTables_.value(key);
+        if (grid->rowCount() >= 5000)
+            return;
+        int row = grid->rowCount();
+        grid->insertRow(row);
+        for (int i = 0; i < values.size(); ++i)
+            cell(grid, row, i, values[i]);
+    };
+    auto state = [&](const QString &key, const auto &section) {
+        auto text = availabilityLabel(section.state.availability) + " / " +
+                    verificationLabel(section.state.verification) + " — " + section.state.reason;
+        if (section.observations)
+            text += tr(" Records: %1. Display limit: 5000.").arg(section.observations->size());
+        detailStates_.value(key)->setText(text);
+    };
+    auto ip = [](const std::optional<IpAddress> &value) { return value ? value->text() : QString("—"); };
+    auto number = [](const auto &value) { return value ? QString::number(*value) : QString("—"); };
+    auto dns = [](const std::optional<QVector<IpAddress>> &values) {
+        if (!values)
+            return QString("Unreported");
+        QStringList result;
+        for (const auto &value : *values)
+            result.push_back(value.text());
+        return result.isEmpty() ? QString("None") : result.join(", ");
+    };
+    auto source = [](const auto &item) {
+        return item.evidence.source + (item.evidence.errorCode ? QString(" (partial)") : QString());
+    };
+    auto json = [](const QJsonObject &value) {
+        return QString::fromUtf8(QJsonDocument(value).toJson(QJsonDocument::Compact));
+    };
+    state("Interfaces", snapshot.interfaces);
+    state("Routes", snapshot.routes);
+    state("DNS", snapshot.resolvers);
+    state("Neighbors", snapshot.neighbors);
+    state("WiFi", snapshot.wifi);
+    state("Sockets", snapshot.sockets);
+    state("Traffic", snapshot.traffic);
+    state("DHCP", snapshot.leases);
+    state("Firewall", snapshot.firewall);
+    state("Proxy", snapshot.proxy);
+    state("Ownership", snapshot.ownership);
+    state("Policy", snapshot.routingRules);
+    if (snapshot.routes.observations)
+        for (const auto &item : *snapshot.routes.observations) {
+            const auto &v = item.value;
+            append("Routes", {v.destination ? v.destination->text() : "—", ip(v.gateway),
+                              names.value(v.interfaceId, v.interfaceId.toString(QUuid::WithoutBraces)),
+                              number(v.metric), v.nativeTable, source(item)});
+        }
+    if (snapshot.resolvers.observations)
+        for (const auto &item : *snapshot.resolvers.observations) {
+            const auto &v = item.value;
+            append("DNS",
+                   {names.value(v.interfaceId, "Global / " + v.interfaceId.toString(QUuid::WithoutBraces)),
+                    dns(v.servers.configured), dns(v.servers.observed), v.searchDomains.join(", "),
+                    source(item)});
+        }
+    if (snapshot.neighbors.observations)
+        for (const auto &item : *snapshot.neighbors.observations) {
+            const auto &v = item.value;
+            append("Neighbors", {nativeNames.value(v.nativeInterfaceId, v.nativeInterfaceId), ip(v.address),
+                                 QString::fromLatin1(v.hardwareAddress.toHex(':')), v.state, source(item)});
+        }
+    if (snapshot.wifi.observations)
+        for (const auto &item : *snapshot.wifi.observations) {
+            const auto &v = item.value;
+            append("WiFi", {nativeNames.value(v.nativeInterfaceId, v.nativeInterfaceId),
+                            v.connected ? (*v.connected ? "Associated" : "Not associated") : "Unknown",
+                            QString::fromUtf8(v.ssid), QString::fromLatin1(v.bssid.toHex(':')),
+                            number(v.signalDbm), number(v.channel), number(v.transmitBitsPerSecond),
+                            v.limitation + (item.evidence.errorCode ? " (partial observation)" : "")});
+        }
+    if (snapshot.sockets.observations)
+        for (const auto &item : *snapshot.sockets.observations) {
+            const auto &v = item.value;
+            append("Sockets",
+                   {v.transport == Transport::Tcp ? "TCP" : "UDP", ip(v.localAddress),
+                    QString::number(v.localPort), ip(v.remoteAddress), QString::number(v.remotePort), v.state,
+                    v.processId ? QString::number(v.processId) : "Unavailable",
+                    v.processVisible ? v.executable : "Restricted / unavailable", source(item)});
+        }
+    if (snapshot.traffic.observations)
+        for (const auto &item : *snapshot.traffic.observations) {
+            const auto &v = item.value;
+            append("Traffic", {nativeNames.value(v.nativeInterfaceId, v.nativeInterfaceId),
+                               QString::number(v.receivedBytes), QString::number(v.transmittedBytes),
+                               number(v.receiveBytesPerSecond), number(v.transmitBytesPerSecond),
+                               v.resetDetected ? "Yes" : "No", source(item)});
+        }
+    if (snapshot.leases.observations)
+        for (const auto &item : *snapshot.leases.observations) {
+            const auto &v = item.value;
+            append("DHCP",
+                   {names.value(v.interfaceId, v.interfaceId.toString()), ip(v.address), ip(v.server),
+                    v.acquiredAt.isValid() ? v.acquiredAt.toLocalTime().toString(Qt::ISODate) : "Unreported",
+                    v.expiresAt.isValid() ? v.expiresAt.toLocalTime().toString(Qt::ISODate) : "Unreported",
+                    source(item)});
+        }
+    if (snapshot.firewall.observations)
+        for (const auto &item : *snapshot.firewall.observations) {
+            detailStates_.value("Firewall")
+                ->setText(detailStates_.value("Firewall")->text() +
+                          " Profiles: " + json(item.value.profiles));
+            for (const auto &v : item.value.rules)
+                append("Firewall", {v.name, v.direction, v.action, v.protocol, v.localPorts, v.application,
+                                    v.ownerTag, json(v.native)});
+        }
+    if (snapshot.proxy.observations)
+        for (const auto &item : *snapshot.proxy.observations)
+            append("Proxy", {item.value.source, json(item.value.settings)});
+    if (snapshot.ownership.observations)
+        for (const auto &item : *snapshot.ownership.observations) {
+            const auto &v = item.value;
+            append("Ownership", {nativeNames.value(v.nativeInterfaceId, v.nativeInterfaceId), v.manager,
+                                 v.managed ? "Yes" : "No",
+                                 v.canPersist ? "Manager supports persistence" : "Not available"});
+        }
+    if (snapshot.routingRules.observations)
+        for (const auto &item : *snapshot.routingRules.observations) {
+            const auto &v = item.value;
+            append("Policy",
+                   {QString::number(v.family), QString::number(v.priority), QString::number(v.table),
+                    v.source, v.destination, v.action, json(v.selectors)});
+        }
+
     if (snapshot.interfaces.observations) {
         for (const auto &observation : *snapshot.interfaces.observations) {
             const auto &value = observation.value;
@@ -204,6 +394,8 @@ void PlatformStatusPage::display(const PlatformSnapshot &snapshot) {
                                    : tr("Unknown"));
             cell(interfaces_, row, 3,
                  addresses.isEmpty() ? tr("No addresses observed") : addresses.join('\n'));
+            cell(interfaces_, row, 5, QString::fromLatin1(value.hardwareAddress.toHex(':')));
+            cell(interfaces_, row, 6, number(value.mtu));
             cell(interfaces_, row, 4,
                  observation.evidence.source +
                      (observation.evidence.errorCode ? tr(" (partial fields)") : QString()));
@@ -216,8 +408,12 @@ void PlatformStatusPage::display(const PlatformSnapshot &snapshot) {
         status_->setError(*snapshot.interfaces.error);
     else
         status_->setState(snapshot.interfaces.state);
-    interfaces_->resizeColumnsToContents();
-    interfaces_->resizeRowsToContents();
+    for (auto *grid : detailTables_) {
+        grid->resizeColumnsToContents();
+        for (int column = 0; column < grid->columnCount(); ++column)
+            grid->setColumnWidth(column, qMin(500, grid->columnWidth(column)));
+        grid->resizeRowsToContents();
+    }
     freshness();
 }
 void PlatformStatusPage::freshness() {

@@ -3,6 +3,8 @@
 #include "core/Settings.h"
 #include "core/TaskManager.h"
 #include "platform/base/PlatformFactory.h"
+#include "platform/base/PlatformReport.h"
+#include "platform/base/SystemNetworkEvents.h"
 #include "storage/CoreRepository.h"
 #include "storage/Schema.h"
 #include "ui/MainWindow.h"
@@ -21,7 +23,8 @@ int main(int argc, char **argv) {
     QCommandLineParser parser;
     parser.addHelpOption();
     parser.addVersionOption();
-    parser.addOption({"platform-report", "Report the selected provider and interface count as JSON."});
+    parser.addOption({"platform-report",
+                      "Report read-only native network inventories, capability limits and errors as JSON."});
     parser.process(app);
     if (parser.isSet("platform-report")) {
         auto backend = netraxis::createNetworkPlatform();
@@ -33,16 +36,17 @@ int main(int argc, char **argv) {
             return 2;
         }
         netraxis::TaskContext context(std::make_shared<std::atomic_bool>(false), QDeadlineTimer(10000));
-        auto inventory = backend.value()->interfaces(context);
-        QJsonObject report{{"backend", backend.value()->descriptor().name},
-                           {"provider", backend.value()->descriptor().implementation},
-                           {"status", inventory ? "observed" : "unavailable"}};
-        if (inventory)
-            report.insert("interfaces", int(inventory.value().size()));
-        else
-            report.insert("error", inventory.error().message);
+        auto snapshot = netraxis::readPlatformSnapshot(*backend.value(), context);
+        auto report = netraxis::platformReport(snapshot);
+        netraxis::SystemNetworkEvents events;
+        events.start();
+        auto state = events.state();
+        report.insert("events", QJsonObject{{"availability", netraxis::availabilityLabel(state.availability)},
+                                            {"verification", netraxis::verificationLabel(state.verification)},
+                                            {"reason", state.reason}});
+        events.stop();
         QTextStream(stdout) << QJsonDocument(report).toJson(QJsonDocument::Compact) << Qt::endl;
-        return inventory ? 0 : 2;
+        return snapshot.interfaces.observations ? 0 : 2;
     }
     netraxis::Lifecycle lifecycle;
     const auto started = lifecycle.start();

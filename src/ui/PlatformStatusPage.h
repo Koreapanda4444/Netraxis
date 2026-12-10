@@ -30,6 +30,8 @@ class PlatformStatusPage final : public QWidget {
     StatusSurface *status_;
     QPushButton *refresh_, *cancel_;
     QTableWidget *capabilities_, *interfaces_;
+    QHash<QString, QTableWidget *> detailTables_;
+    QHash<QString, QLabel *> detailStates_;
     int timeoutMs_;
     bool refreshing_ = false, refreshPending_ = false, refreshFailed_ = false;
 };

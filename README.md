@@ -4,7 +4,7 @@
 
 A C++20 / Qt 6 desktop application for unified network and internet management.
 
-Build with a C++20 compiler, CMake 3.24+, Ninja and Qt 6.4+ (Widgets, Network, SQL and SQLite driver):
+Build with a C++20 compiler, CMake 3.24+, Ninja and Qt 6.4+ (Widgets, Network, SQL and SQLite driver; DBus on Linux):
 
 ```sh
 cmake --preset release
@@ -16,21 +16,35 @@ Set `CMAKE_PREFIX_PATH` to your Qt installation if needed. Run `build/release/ne
 ## Features
 
 - View the selected OS backend, process permissions and support for each operation.
-- Collect local interfaces, IPv4/IPv6 addresses, MTU and link state through Qt's native provider. Refresh and cancel collection without blocking the window.
+- Inspect native interfaces, MAC addresses, IPv4/IPv6 prefixes, routes, DNS, sockets and traffic in dedicated tabs. Refresh and cancel collection without blocking the window.
+- Observe Windows IP Helper/WLAN/Firewall, Linux rtnetlink/nl80211/nftables and macOS SystemConfiguration/CoreWLAN/libproc data with source and permission details.
+- Refresh after native network changes; derive traffic rates from monotonic counter samples and mark counter resets.
 - Distinguish unavailable, partial, unverified and stale observations. Local interface state does not verify internet or remote service reachability.
 - Save and manage workspaces with validated network records in SQLite.
 - Retain observation history by age and storage budget while preserving saved profiles. Run cleanup manually or every 15 minutes.
 - Delete saved network data and migration backups after an explicit confirmation.
 - Configure task concurrency, operation timeouts, retention and event log level; check application storage from Diagnostics.
 
-Route and DNS inventory and native configuration writes are currently unsupported. Configuration transaction contracts capture restorable state, require approval for the change and its recovery, detect state drift and report recovery failure separately.
+## Platform support
+
+| Platform | Native observations | Guarded backend configuration |
+| --- | --- | --- |
+| Windows | Interfaces, addresses, routes, DNS, DHCP client data, neighbors, current Wi-Fi, TCP/UDP ownership, firewall profiles/rules, counters | Permanent manual addresses, active manual routes/metrics, IPv4 DNS overrides, Netraxis-owned firewall rules |
+| Linux | Interfaces, addresses, routes/policy, resolver state, service ownership, neighbors, current Wi-Fi, permitted process sockets, nftables inventory, counters | Permanent static addresses/main-table routes on unmanaged interfaces; active IPv4 DNS through NetworkManager 1.42+; atomic replacement of Netraxis-owned nftables tables |
+| macOS | Interfaces, addresses, routes, network services, service/global DNS, proxy, permitted process sockets, current Wi-Fi, 64-bit counters | Existing manual IPv4 and custom DNS settings on a current Ethernet/Wi-Fi service UUID; Keychain credential provider |
+
+Configuration APIs capture restorable state, require separate approval for change and recovery, reject stale plans and report recovery failure. System network writes require administrator permission; the application never elevates itself. These backend operations are not yet exposed as editing controls in the shared status page. Windows and Linux address/route operations change active state rather than promising persistent profiles. macOS uses locked SystemConfiguration preferences and commits supported changes persistently.
+
+Linux respects NetworkManager, systemd-networkd and other detected owners. Its firewall subset accepts at most 128 rules per owned table, one local port and one peer prefix per rule, and names up to 48 UTF-8 bytes. Modified or unsupported owned expressions are rejected; other firewall tables are preserved. Firewall inventory may require CAP_NET_ADMIN. macOS does not manage Application Firewall, PF, VPN providers or arbitrary route changes. NetworkExtension VPN work also requires the appropriate signing, entitlement and user approval.
+
+Wi-Fi identifiers may be redacted by OS privacy policy. An unavailable association is shown as unknown; no active Wi-Fi scan or location permission request runs automatically. Socket inventories cover permitted processes and can be partial. DNS values describe OS configuration/state, not a captured DNS transaction. Missing DHCP lease times stay unreported. Traffic rates need two samples; they are not an internet speed test. A successful read may legitimately contain no records.
 
 ## Local data
 
-Settings, the SQLite database and bounded event logs use Qt's per-user application data directory. Logs accept fixed event identifiers and error codes, not arbitrary user content. Device records store credential references rather than passwords or tokens.
+Settings, the SQLite database and bounded event logs use Qt's per-user application data directory. Logs accept fixed event identifiers and error codes, not arbitrary user content. Device records store credential references rather than passwords or tokens. The macOS provider uses non-synchronizing, device-bound Keychain entries available while unlocked; it fails without prompting if access is blocked. Secret byte owners are move-only and wipe their buffers on destruction. No plaintext credential fallback is used.
 
 SQLite uses WAL, foreign keys, schema validation and private migration backups. Cleanup uses secure deletion, WAL truncation and compaction. It cannot guarantee erasure from physical media or independent system backups. The storage budget applies to observation records; saved profiles are preserved.
 
 Backend operations are serialized per coordinator. Cancellation and deadlines are cooperative: synchronous native calls run outside the UI thread and cannot be forcibly interrupted.
 
-`--platform-report` prints the selected provider and observed interface count as JSON. It exits with a nonzero code if native inventory is unavailable.
+`--platform-report` prints a read-only JSON report with per-section counts, sources, permission limits and errors. It exits with a nonzero code if interface inventory is unavailable. CI builds and launches the app on Windows, Linux and macOS and checks real interface, route, DNS and counter reads. Hardware Wi-Fi, credential access and privileged network changes require verification on a suitable host; CI does not change runner networking or read user credentials.
