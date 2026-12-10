@@ -19,13 +19,12 @@ int main(int argc,char **argv){
     logger.setLevel(settings.logLevel);
     netraxis::TaskManager tasks;tasks.setConcurrency(settings.workerLimit);
     QObject::connect(&app,&QCoreApplication::aboutToQuit,&tasks,&netraxis::TaskManager::shutdown);
-    netraxis::MainWindow window;
+    netraxis::MainWindow window(tasks,settingsStore,settings);
+    QObject::connect(&window,&netraxis::MainWindow::settingsChanged,&app,[&]{logger.setLevel(settings.logLevel);logger.write(netraxis::LogLevel::Info,netraxis::LogEvent::SettingsSaved);});
     if(!logging)window.statusBar()->showMessage(logging.error().message);
     QObject::connect(&lifecycle,&netraxis::Lifecycle::activationRequested,&window,[&]{window.showNormal();window.raise();window.activateWindow();});
     QObject::connect(&app,&QCoreApplication::aboutToQuit,&lifecycle,&netraxis::Lifecycle::stop);
     if(!lifecycle.error().isEmpty())window.statusBar()->showMessage(lifecycle.error());
-    if(!settings.geometry.isEmpty())window.restoreGeometry(settings.geometry);
-    if(!loaded)window.statusBar()->showMessage(loaded.error().message);
-    QObject::connect(&app,&QCoreApplication::aboutToQuit,&app,[&]{if(loaded){settings.geometry=window.saveGeometry();settingsStore.save(settings);}});
+    if(!loaded)window.showError(loaded.error());
     window.show();return app.exec();
 }
