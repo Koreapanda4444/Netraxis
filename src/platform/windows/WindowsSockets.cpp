@@ -23,6 +23,19 @@ Result<QVector<Observation<SocketObservation>>> WindowsPlatform::sockets(const T
         else if(family==AF_INET){auto *table=reinterpret_cast<const MIB_UDPTABLE_OWNER_PID*>(buffer.value().constData());if(!validTable(buffer.value(),table))return Result<QVector<Observation<SocketObservation>>>::failure(windowsError(ERROR_INVALID_DATA,"UDP table"));for(DWORD i=0;i<table->dwNumEntries;++i){const auto &r=table->table[i];append({Transport::Udp,address4(r.dwLocalAddr),{},ntohs(u_short(r.dwLocalPort)),0,"BOUND",r.dwOwningPid,{},false});}}
         else{auto *table=reinterpret_cast<const MIB_UDP6TABLE_OWNER_PID*>(buffer.value().constData());if(!validTable(buffer.value(),table))return Result<QVector<Observation<SocketObservation>>>::failure(windowsError(ERROR_INVALID_DATA,"UDP6 table"));for(DWORD i=0;i<table->dwNumEntries;++i){const auto &r=table->table[i];append({Transport::Udp,address6(r.ucLocalAddr,r.dwLocalScopeId),{},ntohs(u_short(r.dwLocalPort)),0,"BOUND",r.dwOwningPid,{},false});}}
         auto ready=context.check();if(!ready)return Result<QVector<Observation<SocketObservation>>>::failure(ready.error());
-    }return Result<QVector<Observation<SocketObservation>>>::success(result);
+    }
+    QHash<quint64,QPair<QString,ErrorCode>> processCache;
+    for(auto &observation:result){
+        auto ready=context.check();if(!ready)return Result<QVector<Observation<SocketObservation>>>::failure(ready.error());auto pid=observation.value.processId;
+        if(!processCache.contains(pid)){
+            QString path;ErrorCode failure=ErrorCode::PermissionDenied;
+            HANDLE process=OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,FALSE,DWORD(pid));
+            if(process){QVector<wchar_t> text(32768);DWORD length=DWORD(text.size());if(QueryFullProcessImageNameW(process,0,text.data(),&length))path=QString::fromWCharArray(text.constData(),int(length));else failure=GetLastError()==ERROR_ACCESS_DENIED?ErrorCode::PermissionDenied:ErrorCode::Conflict;CloseHandle(process);}
+            else if(GetLastError()!=ERROR_ACCESS_DENIED)failure=ErrorCode::Conflict;
+            processCache.insert(pid,{path,failure});
+        }
+        const auto process=processCache.value(pid);observation.value.executable=process.first;observation.value.processVisible=!process.first.isEmpty();if(!observation.value.processVisible)observation.evidence.errorCode=process.second;
+    }
+    return Result<QVector<Observation<SocketObservation>>>::success(result);
 }
 }
