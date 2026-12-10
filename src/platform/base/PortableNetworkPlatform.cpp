@@ -1,10 +1,9 @@
 #include "PortableNetworkPlatform.h"
 #include <QNetworkInterface>
-#include <QRegularExpression>
+#include "NativeNormalization.h"
 namespace netraxis {
 namespace {
 Error unsupported(){return {ErrorCode::Unsupported,"This native provider is not implemented in this build.",false,"platform"};}
-QUuid identity(const QString &key){return QUuid::createUuidV5(QUuid("69ddc6df-fb83-4dc6-a1a8-ecb382791214"),key.toUtf8());}
 InterfaceKind kind(QNetworkInterface::InterfaceType type){switch(type){case QNetworkInterface::Ethernet:return InterfaceKind::Ethernet;case QNetworkInterface::Wifi:return InterfaceKind::Wireless;case QNetworkInterface::Loopback:return InterfaceKind::Loopback;case QNetworkInterface::Virtual:return InterfaceKind::Virtual;case QNetworkInterface::Ppp:return InterfaceKind::Tunnel;default:return InterfaceKind::Unknown;}}
 }
 FeatureState PortableNetworkPlatform::featureState(PlatformFeature feature)const{
@@ -16,11 +15,10 @@ Result<QVector<Observation<NetworkInterface>>> PortableNetworkPlatform::interfac
     QVector<Observation<NetworkInterface>> result;const auto now=QDateTime::currentDateTimeUtc();
     for(const auto &nic:native){
         ready=context.check();if(!ready)return Result<QVector<Observation<NetworkInterface>>>::failure(ready.error());if(!nic.isValid())continue;
-        NetworkInterface value;value.nativeId=QString::number(nic.index());value.hostId=identity(descriptor_.hostIdentity);value.id=identity(descriptor_.hostIdentity+"/"+value.nativeId+"/"+nic.name());value.name=nic.humanReadableName().isEmpty()?nic.name():nic.humanReadableName();value.kind=kind(nic.type());value.operational=nic.flags().testFlag(QNetworkInterface::IsRunning);
-        if(nic.maximumTransmissionUnit()>0)value.mtu=quint32(nic.maximumTransmissionUnit());auto hardware=nic.hardwareAddress().remove(':').remove('-');static QRegularExpression hex("^(?:[a-fA-F0-9]{2}){1,32}$");if(hex.match(hardware).hasMatch())value.hardwareAddress=QByteArray::fromHex(hardware.toLatin1());
-        for(const auto &entry:nic.addressEntries()){auto address=IpAddress::parse(entry.ip().toString());if(address&&entry.prefixLength()>=0&&entry.prefixLength()<=address.value().bits())value.addresses.push_back({address.value(),entry.prefixLength(),AddressOrigin::Unknown,{},{}});}
-        auto valid=value.validate();if(!valid)return Result<QVector<Observation<NetworkInterface>>>::failure(valid.error());
-        result.push_back({value,{QUuid::createUuid(),value.id,EvidenceKind::Observed,"Qt.QNetworkInterface",descriptor_.name,now,{},10000,Availability::ReadOnly,{}}});
+        NativeInterfaceRecord record;record.nativeId=QString::number(nic.index());record.name=nic.humanReadableName().isEmpty()?nic.name():nic.humanReadableName();record.kind=kind(nic.type());record.running=nic.flags().testFlag(QNetworkInterface::IsRunning);
+        if(nic.maximumTransmissionUnit()>0)record.mtu=quint32(nic.maximumTransmissionUnit());record.hardwareAddress=nic.hardwareAddress();record.source="Qt.QNetworkInterface";
+        for(const auto &entry:nic.addressEntries())record.addresses.push_back({entry.ip().toString(),entry.prefixLength(),AddressOrigin::Unknown,{},{}});
+        auto normalized=NativeNormalization::normalizeInterface(record,descriptor_,now);if(!normalized)return Result<QVector<Observation<NetworkInterface>>>::failure(normalized.error());result.push_back(std::move(normalized.value().observation));
     }
     ready=context.check();return ready?Result<QVector<Observation<NetworkInterface>>>::success(result):Result<QVector<Observation<NetworkInterface>>>::failure(ready.error());
 }
