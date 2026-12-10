@@ -49,11 +49,14 @@ Result<std::shared_ptr<INetworkPlatform>> createNetworkPlatform(BackendKind requ
     }
     auto host = QString::fromLatin1(QCryptographicHash::hash(identity, QCryptographicHash::Sha256).toHex());
 #ifdef Q_OS_WIN
-    return Result<std::shared_ptr<INetworkPlatform>>::success(std::make_shared<WindowsPlatform>(PlatformDescriptor{requested,name,"Windows IP Helper",host}));
+    return Result<std::shared_ptr<INetworkPlatform>>::success(
+        std::make_shared<WindowsPlatform>(PlatformDescriptor{requested, name, "Windows IP Helper", host}));
 #elif defined(Q_OS_LINUX)
-    return Result<std::shared_ptr<INetworkPlatform>>::success(std::make_shared<LinuxPlatform>(PlatformDescriptor{requested,name,"Linux rtnetlink",host}));
+    return Result<std::shared_ptr<INetworkPlatform>>::success(
+        std::make_shared<LinuxPlatform>(PlatformDescriptor{requested, name, "Linux rtnetlink", host}));
 #elif defined(Q_OS_MACOS)
-    return Result<std::shared_ptr<INetworkPlatform>>::success(std::make_shared<MacPlatform>(PlatformDescriptor{requested,name,"macOS SystemConfiguration",host}));
+    return Result<std::shared_ptr<INetworkPlatform>>::success(std::make_shared<MacPlatform>(
+        PlatformDescriptor{requested, name, "macOS SystemConfiguration", host}));
 #else
     return Result<std::shared_ptr<INetworkPlatform>>::success(std::make_shared<PortableNetworkPlatform>(
         PlatformDescriptor{requested, name, "Qt Network native interface provider", host}));

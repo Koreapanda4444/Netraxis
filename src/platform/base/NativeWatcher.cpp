@@ -7,7 +7,7 @@ std::unique_ptr<NativeWatcher> createMacWatcher();
 #elif defined(Q_OS_LINUX)
 std::unique_ptr<NativeWatcher> createLinuxWatcher();
 #endif
-std::unique_ptr<NativeWatcher> createNativeWatcher(){
+std::unique_ptr<NativeWatcher> createNativeWatcher() {
 #ifdef Q_OS_WIN
     return createWindowsWatcher();
 #elif defined(Q_OS_MACOS)
@@ -18,4 +18,4 @@ std::unique_ptr<NativeWatcher> createNativeWatcher(){
     return {};
 #endif
 }
-}
+} // namespace netraxis

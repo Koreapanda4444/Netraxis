@@ -15,7 +15,17 @@ enum class PlatformFeature {
     AddressWrite,
     RouteWrite,
     ResolverWrite,
-    Dhcp, Neighbors, WiFi, Sockets, Processes, Firewall, FirewallWrite, Traffic, Proxy, Secrets, Vpn
+    Dhcp,
+    Neighbors,
+    WiFi,
+    Sockets,
+    Processes,
+    Firewall,
+    FirewallWrite,
+    Traffic,
+    Proxy,
+    Secrets,
+    Vpn
 };
 struct PlatformDescriptor {
     BackendKind kind;
@@ -35,8 +45,13 @@ struct ResolverSettings {
     QStringList searchDomains;
     std::optional<bool> useAutomatic;
 };
-struct FirewallSettings {QString interfaceNativeId;QUuid ownerId;QVector<FirewallRule> rules;};
-using PlatformChangeValue = std::variant<AddressConfiguration, RouteConfiguration, ResolverSettings, FirewallSettings>;
+struct FirewallSettings {
+    QString interfaceNativeId;
+    QUuid ownerId;
+    QVector<FirewallRule> rules;
+};
+using PlatformChangeValue =
+    std::variant<AddressConfiguration, RouteConfiguration, ResolverSettings, FirewallSettings>;
 struct PlatformChange {
     QUuid id;
     QString targetHost;
