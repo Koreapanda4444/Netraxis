@@ -1,30 +1,76 @@
 #include "Schema.h"
-#include <QSqlQuery>
-#include <QFile>
 #include <QDateTime>
+#include <QFile>
+#include <QSqlQuery>
 namespace netraxis {
-Status Schema::migrate(SqliteStore &store){
-    auto ready=store.checkThread();if(!ready)return ready;int version=0;
-    {QSqlQuery check(store.database());if(!check.exec("PRAGMA quick_check")||!check.next()||check.value(0).toString()!="ok")return Status::failure({ErrorCode::CorruptData,"Database integrity check failed.",false,"schema"});
-    if(!check.exec("PRAGMA user_version")||!check.next())return Status::failure(storageError("Read schema version"));version=check.value(0).toInt();}
-    if(version<0||version>Version)return Status::failure({ErrorCode::Unsupported,"This database schema is not supported by this build.",false,"schema"});
-    if(version>0&&version<Version){
-        const auto backup=store.path()+".migration-"+QDateTime::currentDateTimeUtc().toString("yyyyMMddhhmmsszzz");
-        QFile file(backup);if(!file.open(QIODevice::WriteOnly|QIODevice::NewOnly)||!file.setPermissions(QFileDevice::ReadOwner|QFileDevice::WriteOwner))return Status::failure(storageError("Protect migration backup"));file.close();
-        QSqlQuery q(store.database());q.prepare("VACUUM INTO ?");q.addBindValue(backup);if(!q.exec()){QFile::remove(backup);return Status::failure(storageError("Create migration backup"));}
+Status Schema::migrate(SqliteStore &store) {
+    auto ready = store.checkThread();
+    if (!ready)
+        return ready;
+    int version = 0;
+    {
+        QSqlQuery check(store.database());
+        if (!check.exec("PRAGMA quick_check") || !check.next() || check.value(0).toString() != "ok")
+            return Status::failure(
+                {ErrorCode::CorruptData, "Database integrity check failed.", false, "schema"});
+        if (!check.exec("PRAGMA user_version") || !check.next())
+            return Status::failure(storageError("Read schema version"));
+        version = check.value(0).toInt();
     }
-    auto migrated=store.transaction([&]()->Status{
+    if (version < 0 || version > Version)
+        return Status::failure({ErrorCode::Unsupported,
+                                "This database schema is not supported by this build.", false, "schema"});
+    if (version > 0 && version < Version) {
+        const auto backup =
+            store.path() + ".migration-" + QDateTime::currentDateTimeUtc().toString("yyyyMMddhhmmsszzz");
+        QFile file(backup);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly) ||
+            !file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner))
+            return Status::failure(storageError("Protect migration backup"));
+        file.close();
+        QSqlQuery q(store.database());
+        q.prepare("VACUUM INTO ?");
+        q.addBindValue(backup);
+        if (!q.exec()) {
+            QFile::remove(backup);
+            return Status::failure(storageError("Create migration backup"));
+        }
+    }
+    auto migrated = store.transaction([&]() -> Status {
         QStringList statements;
-        if(version<1)statements={
-            "CREATE TABLE workspaces(id TEXT PRIMARY KEY,name TEXT NOT NULL,created_at TEXT NOT NULL)",
-            "CREATE TABLE hosts(id TEXT PRIMARY KEY,workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,payload TEXT NOT NULL)",
-            "CREATE TABLE interfaces(id TEXT PRIMARY KEY,host_id TEXT NOT NULL REFERENCES hosts(id) ON DELETE CASCADE,payload TEXT NOT NULL)",
-            "CREATE TABLE routers(id TEXT PRIMARY KEY,workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,payload TEXT NOT NULL)",
-            "CREATE TABLE devices(id TEXT PRIMARY KEY,workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,payload TEXT NOT NULL)"};
-        if(version<2)statements.append({"CREATE TABLE observations(id TEXT PRIMARY KEY,subject_id TEXT NOT NULL,observed_at INTEGER NOT NULL,payload TEXT NOT NULL)","CREATE INDEX observation_age ON observations(observed_at,id)"});
-        for(const auto &sql:statements){auto result=store.exec(sql);if(!result)return result;}return store.exec(QString("PRAGMA user_version=%1").arg(Version));
-    });if(!migrated)return migrated;
-    for(auto table:{"workspaces","hosts","interfaces","routers","devices","observations"}){auto result=store.exec(QString("SELECT * FROM %1 LIMIT 0").arg(table));if(!result)return result;}
-    QSqlQuery check(store.database());if(!check.exec("PRAGMA foreign_key_check")||check.next())return Status::failure({ErrorCode::CorruptData,"Database relationships are inconsistent.",false,"schema"});return success();
+        if (version < 1)
+            statements = {
+                "CREATE TABLE workspaces(id TEXT PRIMARY KEY,name TEXT NOT NULL,created_at TEXT NOT NULL)",
+                "CREATE TABLE hosts(id TEXT PRIMARY KEY,workspace_id TEXT NOT NULL REFERENCES workspaces(id) "
+                "ON DELETE CASCADE,payload TEXT NOT NULL)",
+                "CREATE TABLE interfaces(id TEXT PRIMARY KEY,host_id TEXT NOT NULL REFERENCES hosts(id) ON "
+                "DELETE CASCADE,payload TEXT NOT NULL)",
+                "CREATE TABLE routers(id TEXT PRIMARY KEY,workspace_id TEXT NOT NULL REFERENCES "
+                "workspaces(id) ON DELETE CASCADE,payload TEXT NOT NULL)",
+                "CREATE TABLE devices(id TEXT PRIMARY KEY,workspace_id TEXT NOT NULL REFERENCES "
+                "workspaces(id) ON DELETE CASCADE,payload TEXT NOT NULL)"};
+        if (version < 2)
+            statements.append({"CREATE TABLE observations(id TEXT PRIMARY KEY,subject_id TEXT NOT "
+                               "NULL,observed_at INTEGER NOT NULL,payload TEXT NOT NULL)",
+                               "CREATE INDEX observation_age ON observations(observed_at,id)"});
+        for (const auto &sql : statements) {
+            auto result = store.exec(sql);
+            if (!result)
+                return result;
+        }
+        return store.exec(QString("PRAGMA user_version=%1").arg(Version));
+    });
+    if (!migrated)
+        return migrated;
+    for (auto table : {"workspaces", "hosts", "interfaces", "routers", "devices", "observations"}) {
+        auto result = store.exec(QString("SELECT * FROM %1 LIMIT 0").arg(table));
+        if (!result)
+            return result;
+    }
+    QSqlQuery check(store.database());
+    if (!check.exec("PRAGMA foreign_key_check") || check.next())
+        return Status::failure(
+            {ErrorCode::CorruptData, "Database relationships are inconsistent.", false, "schema"});
+    return success();
 }
-}
+} // namespace netraxis

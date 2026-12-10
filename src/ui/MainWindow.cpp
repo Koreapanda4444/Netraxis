@@ -1,80 +1,210 @@
 #include "MainWindow.h"
+#include "PlatformStatusPage.h"
 #include "StatusSurface.h"
-#include "WorkspacePage.h"
 #include "StorageControls.h"
-#include "platform/SystemInfo.h"
+#include "WorkspacePage.h"
 #include "core/Paths.h"
+#include "platform/SystemInfo.h"
+#include <QCloseEvent>
+#include <QComboBox>
+#include <QFormLayout>
 #include <QLabel>
 #include <QListWidget>
-#include <QStackedWidget>
-#include <QSplitter>
-#include <QStatusBar>
-#include <QVBoxLayout>
-#include <QFormLayout>
-#include <QPushButton>
-#include <QSpinBox>
-#include <QComboBox>
-#include <QScrollArea>
 #include <QMessageBox>
-#include <QCloseEvent>
+#include <QPushButton>
+#include <QScrollArea>
+#include <QSpinBox>
+#include <QSplitter>
+#include <QStackedWidget>
+#include <QStatusBar>
 #include <QTemporaryFile>
+#include <QVBoxLayout>
 namespace netraxis {
-MainWindow::MainWindow(TaskManager &tasks,SettingsStore &store,RuntimeSettings &settings):tasks_(tasks),store_(store),settings_(settings){
-    setWindowTitle("Netraxis");resize(1060,720);setMinimumSize(700,480);
-    auto *split=new QSplitter(this);auto *nav=new QListWidget(split);nav->setObjectName("navigation");
-    nav->addItems({tr("Overview"),tr("Workspaces"),tr("Devices"),tr("Diagnostics"),tr("Settings")});nav->setMinimumWidth(140);
-    auto *pages=new QStackedWidget(split);pages->addWidget(overview());
-    workspaces_=new WorkspacePage;pages->addWidget(workspaces_);
-    for(auto text:{tr("Device collection has not run.")}){auto *page=new QWidget;auto *layout=new QVBoxLayout(page);layout->addWidget(new QLabel(text,page));layout->addWidget(new StatusSurface({Availability::Unsupported,Verification::Unverified,tr("Collection is unavailable in this build.")},page));layout->addStretch();pages->addWidget(page);}
-    pages->addWidget(diagnostics());pages->addWidget(settingsPage());
-    split->setStretchFactor(1,1);split->setSizes({180,880});setCentralWidget(split);
-    connect(nav,&QListWidget::currentRowChanged,pages,&QStackedWidget::setCurrentIndex);nav->setCurrentRow(0);
-    auto *pending=new QLabel(this);statusBar()->addPermanentWidget(pending);
-    connect(&tasks_,&TaskManager::pendingChanged,this,[pending](int count){pending->setText(tr("Background tasks: %1").arg(count));});pending->setText(tr("Background tasks: 0"));
-    connect(&tasks_,&TaskManager::finished,this,[this](quint64 id,const TaskResult &result){if(id!=diagnosticTask_)return;diagnosticTask_=0;diagnosticResult_->setText(result?result.value().toString():result.error().message);});
-    if(!settings_.geometry.isEmpty())restoreGeometry(settings_.geometry);
-}
-QWidget *MainWindow::overview(){
-    auto *page=new QWidget;auto *layout=new QFormLayout(page);const auto system=SystemInfo::current();
-    layout->addRow(new QLabel(tr("<h2>Overview</h2>")));layout->addRow(tr("Operating system"),new QLabel(system.os));layout->addRow(tr("Kernel"),new QLabel(system.kernel));layout->addRow(tr("Architecture"),new QLabel(system.architecture));
-    layout->addRow(new StatusSurface({Availability::Unsupported,Verification::Unverified,tr("Network collection is unavailable in this build. Internet and service reachability are unverified.")},page));return page;
-}
-QWidget *MainWindow::diagnostics(){
-    auto *page=new QWidget;auto *layout=new QVBoxLayout(page);layout->addWidget(new QLabel(tr("<h2>Application diagnostics</h2>")));
-    auto *start=new QPushButton(tr("Check application storage"));auto *cancel=new QPushButton(tr("Cancel check"));
-    diagnosticResult_=new QLabel(tr("No check has run."));diagnosticResult_->setWordWrap(true);diagnosticResult_->setTextFormat(Qt::PlainText);
-    layout->addWidget(start);layout->addWidget(cancel);layout->addWidget(diagnosticResult_);layout->addStretch();
-    connect(start,&QPushButton::clicked,this,[this]{
-        if(diagnosticTask_)return;
-        auto job=tasks_.submit([](const TaskContext &context)->TaskResult{
-            auto ready=context.check();if(!ready)return TaskResult::failure(ready.error());auto path=dataDirectory();if(!path)return TaskResult::failure(path.error());
-            QTemporaryFile file(path.value()+"/check-XXXXXX");if(!file.open()||file.write("Netraxis")!=8||!file.flush()||!file.seek(0)||file.readAll()!="Netraxis")return TaskResult::failure({ErrorCode::Storage,"Application storage check failed.",true,"diagnostics"});
-            return TaskResult::success(QString("Application storage is readable and writable. Network connectivity remains unverified."));
-        },settings_.timeoutMs);
-        if(job){diagnosticTask_=job.value();diagnosticResult_->setText(tr("Checking…"));}else showError(job.error());
+MainWindow::MainWindow(TaskManager &tasks, SettingsStore &store, RuntimeSettings &settings)
+    : tasks_(tasks), store_(store), settings_(settings) {
+    setWindowTitle("Netraxis");
+    resize(1060, 720);
+    setMinimumSize(700, 480);
+    auto *split = new QSplitter(this);
+    auto *nav = new QListWidget(split);
+    nav->setObjectName("navigation");
+    nav->addItems({tr("Overview"), tr("Workspaces"), tr("Devices"), tr("Diagnostics"), tr("Settings")});
+    nav->setMinimumWidth(140);
+    auto *pages = new QStackedWidget(split);
+    pages->addWidget(overview());
+    workspaces_ = new WorkspacePage;
+    pages->addWidget(workspaces_);
+    for (auto text : {tr("Device collection has not run.")}) {
+        auto *page = new QWidget;
+        auto *layout = new QVBoxLayout(page);
+        layout->addWidget(new QLabel(text, page));
+        layout->addWidget(new StatusSurface({Availability::Unsupported, Verification::Unverified,
+                                             tr("Collection is unavailable in this build.")},
+                                            page));
+        layout->addStretch();
+        pages->addWidget(page);
+    }
+    pages->addWidget(diagnostics());
+    pages->addWidget(settingsPage());
+    split->setStretchFactor(1, 1);
+    split->setSizes({180, 880});
+    setCentralWidget(split);
+    connect(nav, &QListWidget::currentRowChanged, pages, &QStackedWidget::setCurrentIndex);
+    nav->setCurrentRow(0);
+    auto *pending = new QLabel(this);
+    statusBar()->addPermanentWidget(pending);
+    connect(&tasks_, &TaskManager::pendingChanged, this,
+            [pending](int count) { pending->setText(tr("Background tasks: %1").arg(count)); });
+    pending->setText(tr("Background tasks: 0"));
+    connect(&tasks_, &TaskManager::finished, this, [this](quint64 id, const TaskResult &result) {
+        if (id != diagnosticTask_)
+            return;
+        diagnosticTask_ = 0;
+        diagnosticResult_->setText(result ? result.value().toString() : result.error().message);
     });
-    connect(cancel,&QPushButton::clicked,this,[this]{if(diagnosticTask_)tasks_.cancel(diagnosticTask_);});return page;
+    if (!settings_.geometry.isEmpty())
+        restoreGeometry(settings_.geometry);
 }
-QWidget *MainWindow::settingsPage(){
-    auto *page=new QWidget;auto *form=new QFormLayout(page);form->addRow(new QLabel(tr("<h2>Settings</h2>")));
-    auto spin=[page](int min,int max,int value){auto *s=new QSpinBox(page);s->setRange(min,max);s->setValue(value);return s;};
-    auto *workers=spin(1,16,settings_.workerLimit);auto *timeout=spin(500,120000,settings_.timeoutMs);auto *retention=spin(1,3650,settings_.retentionDays);auto *budget=spin(16,4096,settings_.storageMiB);
-    timeout->setSuffix(tr(" ms"));retention->setSuffix(tr(" days"));budget->setSuffix(tr(" MiB"));
-    auto *level=new QComboBox(page);level->addItems({tr("Debug"),tr("Info"),tr("Warning"),tr("Error")});level->setCurrentIndex(int(settings_.logLevel));
-    form->addRow(tr("Concurrent tasks"),workers);form->addRow(tr("Operation timeout"),timeout);form->addRow(tr("Observation retention"),retention);form->addRow(tr("Observation budget"),budget);form->addRow(tr("Log level"),level);
-    auto *save=new QPushButton(tr("Save settings"));form->addRow(save);
-    connect(save,&QPushButton::clicked,this,[=,this]{
-        auto next=settings_;next.workerLimit=workers->value();next.timeoutMs=timeout->value();next.retentionDays=retention->value();next.storageMiB=budget->value();next.logLevel=static_cast<LogLevel>(level->currentIndex());next.geometry=saveGeometry();
-        auto stored=store_.save(next);if(!stored){showError(stored.error());return;}settings_=next;tasks_.setConcurrency(next.workerLimit);emit settingsChanged();statusBar()->showMessage(tr("Settings saved."),4000);
+QWidget *MainWindow::overview() {
+    auto *page = new QWidget;
+    auto *layout = new QFormLayout(page);
+    const auto system = SystemInfo::current();
+    layout->addRow(new QLabel(tr("<h2>Overview</h2>")));
+    layout->addRow(tr("Operating system"), new QLabel(system.os));
+    layout->addRow(tr("Kernel"), new QLabel(system.kernel));
+    layout->addRow(tr("Architecture"), new QLabel(system.architecture));
+    auto *platform = new PlatformStatusPage(tasks_, settings_.timeoutMs, page);
+    layout->addRow(platform);
+    connect(this, &MainWindow::settingsChanged, platform,
+            [this, platform] { platform->setTimeout(settings_.timeoutMs); });
+    auto *scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidget(page);
+    return scroll;
+}
+QWidget *MainWindow::diagnostics() {
+    auto *page = new QWidget;
+    auto *layout = new QVBoxLayout(page);
+    layout->addWidget(new QLabel(tr("<h2>Application diagnostics</h2>")));
+    auto *start = new QPushButton(tr("Check application storage"));
+    auto *cancel = new QPushButton(tr("Cancel check"));
+    diagnosticResult_ = new QLabel(tr("No check has run."));
+    diagnosticResult_->setWordWrap(true);
+    diagnosticResult_->setTextFormat(Qt::PlainText);
+    layout->addWidget(start);
+    layout->addWidget(cancel);
+    layout->addWidget(diagnosticResult_);
+    layout->addStretch();
+    connect(start, &QPushButton::clicked, this, [this] {
+        if (diagnosticTask_)
+            return;
+        auto job = tasks_.submit(
+            [](const TaskContext &context) -> TaskResult {
+                auto ready = context.check();
+                if (!ready)
+                    return TaskResult::failure(ready.error());
+                auto path = dataDirectory();
+                if (!path)
+                    return TaskResult::failure(path.error());
+                QTemporaryFile file(path.value() + "/check-XXXXXX");
+                if (!file.open() || file.write("Netraxis") != 8 || !file.flush() || !file.seek(0) ||
+                    file.readAll() != "Netraxis")
+                    return TaskResult::failure(
+                        {ErrorCode::Storage, "Application storage check failed.", true, "diagnostics"});
+                return TaskResult::success(QString("Application storage is readable and writable. Network "
+                                                   "connectivity remains unverified."));
+            },
+            settings_.timeoutMs);
+        if (job) {
+            diagnosticTask_ = job.value();
+            diagnosticResult_->setText(tr("Checking…"));
+        } else
+            showError(job.error());
     });
-    storage_=new StorageControls(tasks_,settings_,page);form->addRow(storage_);
-    connect(storage_,&StorageControls::busyChanged,workspaces_,&QWidget::setDisabled);
-    connect(storage_,&StorageControls::dataChanged,workspaces_,&WorkspacePage::reload);
-    connect(storage_,&StorageControls::dataDeleted,this,&MainWindow::dataDeleted);
-    auto *scroll=new QScrollArea;scroll->setWidgetResizable(true);scroll->setWidget(page);return scroll;
+    connect(cancel, &QPushButton::clicked, this, [this] {
+        if (diagnosticTask_)
+            tasks_.cancel(diagnosticTask_);
+    });
+    return page;
 }
-void MainWindow::setDatabasePath(const QString &path){storage_->setDatabasePath(path);}
-void MainWindow::setRepository(CoreRepository *repository){workspaces_->setRepository(repository);}
-void MainWindow::showError(const Error &error){auto *message=new QMessageBox(QMessageBox::Warning,tr("Netraxis"),QString(),QMessageBox::Close,this);message->setAttribute(Qt::WA_DeleteOnClose);message->setTextFormat(Qt::PlainText);message->setText(error.message);message->open();}
-void MainWindow::closeEvent(QCloseEvent *event){if(store_.load()){auto next=settings_;next.geometry=saveGeometry();auto stored=store_.save(next);if(!stored)showError(stored.error());}QMainWindow::closeEvent(event);}
+QWidget *MainWindow::settingsPage() {
+    auto *page = new QWidget;
+    auto *form = new QFormLayout(page);
+    form->addRow(new QLabel(tr("<h2>Settings</h2>")));
+    auto spin = [page](int min, int max, int value) {
+        auto *s = new QSpinBox(page);
+        s->setRange(min, max);
+        s->setValue(value);
+        return s;
+    };
+    auto *workers = spin(1, 16, settings_.workerLimit);
+    auto *timeout = spin(500, 120000, settings_.timeoutMs);
+    auto *retention = spin(1, 3650, settings_.retentionDays);
+    auto *budget = spin(16, 4096, settings_.storageMiB);
+    timeout->setSuffix(tr(" ms"));
+    retention->setSuffix(tr(" days"));
+    budget->setSuffix(tr(" MiB"));
+    auto *level = new QComboBox(page);
+    level->addItems({tr("Debug"), tr("Info"), tr("Warning"), tr("Error")});
+    level->setCurrentIndex(int(settings_.logLevel));
+    form->addRow(tr("Concurrent tasks"), workers);
+    form->addRow(tr("Operation timeout"), timeout);
+    form->addRow(tr("Observation retention"), retention);
+    form->addRow(tr("Observation budget"), budget);
+    form->addRow(tr("Log level"), level);
+    auto *save = new QPushButton(tr("Save settings"));
+    form->addRow(save);
+    connect(save, &QPushButton::clicked, this, [=, this] {
+        auto next = settings_;
+        next.workerLimit = workers->value();
+        next.timeoutMs = timeout->value();
+        next.retentionDays = retention->value();
+        next.storageMiB = budget->value();
+        next.logLevel = static_cast<LogLevel>(level->currentIndex());
+        next.geometry = saveGeometry();
+        auto stored = store_.save(next);
+        if (!stored) {
+            showError(stored.error());
+            return;
+        }
+        settings_ = next;
+        tasks_.setConcurrency(next.workerLimit);
+        emit settingsChanged();
+        statusBar()->showMessage(tr("Settings saved."), 4000);
+    });
+    storage_ = new StorageControls(tasks_, settings_, page);
+    form->addRow(storage_);
+    connect(storage_, &StorageControls::busyChanged, workspaces_, &QWidget::setDisabled);
+    connect(storage_, &StorageControls::dataChanged, workspaces_, &WorkspacePage::reload);
+    connect(storage_, &StorageControls::dataDeleted, this, &MainWindow::dataDeleted);
+    auto *scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setWidget(page);
+    return scroll;
 }
+void MainWindow::setDatabasePath(const QString &path) {
+    storage_->setDatabasePath(path);
+}
+void MainWindow::setRepository(CoreRepository *repository) {
+    workspaces_->setRepository(repository);
+}
+void MainWindow::showError(const Error &error) {
+    auto *message =
+        new QMessageBox(QMessageBox::Warning, tr("Netraxis"), QString(), QMessageBox::Close, this);
+    message->setAttribute(Qt::WA_DeleteOnClose);
+    message->setTextFormat(Qt::PlainText);
+    message->setText(error.message);
+    message->open();
+}
+void MainWindow::closeEvent(QCloseEvent *event) {
+    if (store_.load()) {
+        auto next = settings_;
+        next.geometry = saveGeometry();
+        auto stored = store_.save(next);
+        if (!stored)
+            showError(stored.error());
+    }
+    QMainWindow::closeEvent(event);
+}
+} // namespace netraxis
