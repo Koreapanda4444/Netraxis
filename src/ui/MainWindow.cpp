@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "StatusSurface.h"
 #include "platform/SystemInfo.h"
 #include "core/Paths.h"
 #include <QLabel>
@@ -21,7 +22,7 @@ MainWindow::MainWindow(TaskManager &tasks,SettingsStore &store,RuntimeSettings &
     auto *split=new QSplitter(this);auto *nav=new QListWidget(split);nav->setObjectName("navigation");
     nav->addItems({tr("Overview"),tr("Workspaces"),tr("Devices"),tr("Diagnostics"),tr("Settings")});nav->setMinimumWidth(140);
     auto *pages=new QStackedWidget(split);pages->addWidget(overview());
-    for(auto text:{tr("No workspaces saved."),tr("Device collection has not run.")}){auto *page=new QWidget;auto *layout=new QVBoxLayout(page);layout->addWidget(new QLabel(text,page));layout->addStretch();pages->addWidget(page);}
+    for(auto text:{tr("No workspaces saved."),tr("Device collection has not run.")}){auto *page=new QWidget;auto *layout=new QVBoxLayout(page);layout->addWidget(new QLabel(text,page));layout->addWidget(new StatusSurface({Availability::Unsupported,Verification::Unverified,tr("Collection is unavailable in this build.")},page));layout->addStretch();pages->addWidget(page);}
     pages->addWidget(diagnostics());pages->addWidget(settingsPage());
     split->setStretchFactor(1,1);split->setSizes({180,880});setCentralWidget(split);
     connect(nav,&QListWidget::currentRowChanged,pages,&QStackedWidget::setCurrentIndex);nav->setCurrentRow(0);
@@ -33,7 +34,7 @@ MainWindow::MainWindow(TaskManager &tasks,SettingsStore &store,RuntimeSettings &
 QWidget *MainWindow::overview(){
     auto *page=new QWidget;auto *layout=new QFormLayout(page);const auto system=SystemInfo::current();
     layout->addRow(new QLabel(tr("<h2>Overview</h2>")));layout->addRow(tr("Operating system"),new QLabel(system.os));layout->addRow(tr("Kernel"),new QLabel(system.kernel));layout->addRow(tr("Architecture"),new QLabel(system.architecture));
-    layout->addRow(new QLabel(tr("Network state has not been collected.")));return page;
+    layout->addRow(new StatusSurface({Availability::Unsupported,Verification::Unverified,tr("Network collection is unavailable in this build. Internet and service reachability are unverified.")},page));return page;
 }
 QWidget *MainWindow::diagnostics(){
     auto *page=new QWidget;auto *layout=new QVBoxLayout(page);layout->addWidget(new QLabel(tr("<h2>Application diagnostics</h2>")));
