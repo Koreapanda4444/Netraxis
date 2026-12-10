@@ -72,6 +72,17 @@ Result<PlatformChangeValue> INetworkPlatform::configuration(PlatformFeature, con
                       "platform"}
               : ready.error());
 }
+namespace {
+Error missing(const TaskContext &context){auto ready=context.check();return ready?Error{ErrorCode::Unsupported,"The native provider is not available for this operation.",false,"platform"}:ready.error();}
+}
+Result<QVector<Observation<DhcpLease>>> INetworkPlatform::leases(const TaskContext &c){return Result<QVector<Observation<DhcpLease>>>::failure(missing(c));}
+Result<QVector<Observation<NeighborRecord>>> INetworkPlatform::neighbors(const TaskContext &c){return Result<QVector<Observation<NeighborRecord>>>::failure(missing(c));}
+Result<QVector<Observation<WiFiObservation>>> INetworkPlatform::wifi(const TaskContext &c){return Result<QVector<Observation<WiFiObservation>>>::failure(missing(c));}
+Result<QVector<Observation<SocketObservation>>> INetworkPlatform::sockets(const TaskContext &c){return Result<QVector<Observation<SocketObservation>>>::failure(missing(c));}
+Result<Observation<FirewallInventory>> INetworkPlatform::firewall(const TaskContext &c){return Result<Observation<FirewallInventory>>::failure(missing(c));}
+Result<QVector<Observation<InterfaceCounters>>> INetworkPlatform::traffic(const TaskContext &c){return Result<QVector<Observation<InterfaceCounters>>>::failure(missing(c));}
+Result<Observation<ProxyObservation>> INetworkPlatform::proxy(const TaskContext &c){return Result<Observation<ProxyObservation>>::failure(missing(c));}
+Result<QVector<NetworkOwnership>> INetworkPlatform::ownership(const TaskContext &c){return Result<QVector<NetworkOwnership>>::failure(missing(c));}
 QString platformFeatureName(PlatformFeature feature) {
     switch (feature) {
     case PlatformFeature::Interfaces:
@@ -88,8 +99,18 @@ QString platformFeatureName(PlatformFeature feature) {
         return "Address changes";
     case PlatformFeature::RouteWrite:
         return "Route changes";
-    case PlatformFeature::ResolverWrite:
-        return "DNS changes";
+    case PlatformFeature::ResolverWrite: return "DNS changes";
+    case PlatformFeature::Dhcp: return "DHCP client state";
+    case PlatformFeature::Neighbors: return "ARP / NDP neighbors";
+    case PlatformFeature::WiFi: return "Wi-Fi observations";
+    case PlatformFeature::Sockets: return "Sockets and listeners";
+    case PlatformFeature::Processes: return "Socket process metadata";
+    case PlatformFeature::Firewall: return "Firewall inventory";
+    case PlatformFeature::FirewallWrite: return "Firewall changes";
+    case PlatformFeature::Traffic: return "Interface traffic counters";
+    case PlatformFeature::Proxy: return "System proxy";
+    case PlatformFeature::Secrets: return "Credential store";
+    case PlatformFeature::Vpn: return "VPN configuration";
     }
     return "Unknown feature";
 }

@@ -1,7 +1,7 @@
 #pragma once
 #include "NetworkPlatform.h"
 namespace netraxis {
-class PortableNetworkPlatform final : public INetworkPlatform {
+class PortableNetworkPlatform : public INetworkPlatform {
   public:
     explicit PortableNetworkPlatform(PlatformDescriptor descriptor) : descriptor_(std::move(descriptor)) {}
     PlatformDescriptor descriptor() const override {

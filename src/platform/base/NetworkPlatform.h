@@ -2,6 +2,7 @@
 #include "core/TaskManager.h"
 #include "domain/ConfigurationModels.h"
 #include "domain/Evidence.h"
+#include "domain/PlatformObservations.h"
 #include <variant>
 namespace netraxis {
 enum class BackendKind { Windows, Linux, MacOS };
@@ -13,7 +14,8 @@ enum class PlatformFeature {
     Events,
     AddressWrite,
     RouteWrite,
-    ResolverWrite
+    ResolverWrite,
+    Dhcp, Neighbors, WiFi, Sockets, Processes, Firewall, FirewallWrite, Traffic, Proxy, Secrets, Vpn
 };
 struct PlatformDescriptor {
     BackendKind kind;
@@ -52,6 +54,14 @@ class INetworkPlatform {
                                                                      const TaskContext &context) = 0;
     virtual Result<QVector<Observation<Route>>> routes(const TaskContext &context) = 0;
     virtual Result<QVector<Observation<ResolverConfiguration>>> resolvers(const TaskContext &context) = 0;
+    virtual Result<QVector<Observation<DhcpLease>>> leases(const TaskContext &context);
+    virtual Result<QVector<Observation<NeighborRecord>>> neighbors(const TaskContext &context);
+    virtual Result<QVector<Observation<WiFiObservation>>> wifi(const TaskContext &context);
+    virtual Result<QVector<Observation<SocketObservation>>> sockets(const TaskContext &context);
+    virtual Result<Observation<FirewallInventory>> firewall(const TaskContext &context);
+    virtual Result<QVector<Observation<InterfaceCounters>>> traffic(const TaskContext &context);
+    virtual Result<Observation<ProxyObservation>> proxy(const TaskContext &context);
+    virtual Result<QVector<NetworkOwnership>> ownership(const TaskContext &context);
     virtual Result<PlatformChangeValue> configuration(PlatformFeature feature, const QString &nativeId,
                                                       const TaskContext &context);
     virtual Status apply(const PlatformChange &change, const PrivilegePermit &permit,
