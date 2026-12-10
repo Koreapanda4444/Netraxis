@@ -62,6 +62,7 @@ class INetworkPlatform {
     virtual Result<Observation<FirewallInventory>> firewall(const TaskContext &context);
     virtual Result<QVector<Observation<InterfaceCounters>>> traffic(const TaskContext &context);
     virtual Result<Observation<ProxyObservation>> proxy(const TaskContext &context);
+    virtual Result<QVector<Observation<RoutingRule>>> routingRules(const TaskContext &context);
     virtual Result<QVector<NetworkOwnership>> ownership(const TaskContext &context);
     virtual Result<PlatformChangeValue> configuration(PlatformFeature feature, const QString &nativeId,
                                                       const TaskContext &context);

@@ -86,6 +86,7 @@ Result<QVector<Observation<SocketObservation>>> INetworkPlatform::sockets(const 
 Result<Observation<FirewallInventory>> INetworkPlatform::firewall(const TaskContext &c){return Result<Observation<FirewallInventory>>::failure(missing(c));}
 Result<QVector<Observation<InterfaceCounters>>> INetworkPlatform::traffic(const TaskContext &c){return Result<QVector<Observation<InterfaceCounters>>>::failure(missing(c));}
 Result<Observation<ProxyObservation>> INetworkPlatform::proxy(const TaskContext &c){return Result<Observation<ProxyObservation>>::failure(missing(c));}
+Result<QVector<Observation<RoutingRule>>> INetworkPlatform::routingRules(const TaskContext &c){return Result<QVector<Observation<RoutingRule>>>::failure(missing(c));}
 Result<QVector<NetworkOwnership>> INetworkPlatform::ownership(const TaskContext &c){return Result<QVector<NetworkOwnership>>::failure(missing(c));}
 QString platformFeatureName(PlatformFeature feature) {
     switch (feature) {

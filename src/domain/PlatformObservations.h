@@ -40,5 +40,6 @@ struct InterfaceCounters {
     bool resetDetected=false;
 };
 struct ProxyObservation {QString source;QJsonObject settings;};
+struct RoutingRule {int family=0;quint32 priority=0,table=0;QString source,destination,action;QJsonObject selectors;};
 struct NetworkOwnership {QString nativeInterfaceId,manager;bool managed=false;bool canPersist=false;};
 }
