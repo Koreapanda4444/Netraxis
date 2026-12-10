@@ -2,6 +2,8 @@
 #include "PortableNetworkPlatform.h"
 #ifdef Q_OS_WIN
 #include "platform/windows/WindowsPlatform.h"
+#elif defined(Q_OS_MACOS)
+#include "platform/macos/MacPlatform.h"
 #elif defined(Q_OS_LINUX)
 #include "platform/linux/LinuxPlatform.h"
 #endif
@@ -50,6 +52,8 @@ Result<std::shared_ptr<INetworkPlatform>> createNetworkPlatform(BackendKind requ
     return Result<std::shared_ptr<INetworkPlatform>>::success(std::make_shared<WindowsPlatform>(PlatformDescriptor{requested,name,"Windows IP Helper",host}));
 #elif defined(Q_OS_LINUX)
     return Result<std::shared_ptr<INetworkPlatform>>::success(std::make_shared<LinuxPlatform>(PlatformDescriptor{requested,name,"Linux rtnetlink",host}));
+#elif defined(Q_OS_MACOS)
+    return Result<std::shared_ptr<INetworkPlatform>>::success(std::make_shared<MacPlatform>(PlatformDescriptor{requested,name,"macOS SystemConfiguration",host}));
 #else
     return Result<std::shared_ptr<INetworkPlatform>>::success(std::make_shared<PortableNetworkPlatform>(
         PlatformDescriptor{requested, name, "Qt Network native interface provider", host}));
