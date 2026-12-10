@@ -11,10 +11,10 @@ QString macString(CFStringRef value){
 }
 CFStringRef macCFString(const QString &value){return CFStringCreateWithCharacters(kCFAllocatorDefault,reinterpret_cast<const UniChar*>(value.utf16()),value.size());}
 Error macError(const QString &operation,int code){
-    return {code==kSCStatusAccessError?ErrorCode::PermissionDenied:ErrorCode::Io,
+    return {code==kSCStatusAccessError?ErrorCode::PermissionDenied:ErrorCode::Network,
             operation+": "+QString::fromUtf8(SCErrorString(code)),false,"macos_system_configuration"};
 }
-Error macPosixError(const QString &operation,int code){return {code==EACCES||code==EPERM?ErrorCode::PermissionDenied:ErrorCode::Io,operation+": "+QString::fromLocal8Bit(strerror(code)),false,"macos_native"};}
+Error macPosixError(const QString &operation,int code){return {code==EACCES||code==EPERM?ErrorCode::PermissionDenied:ErrorCode::Network,operation+": "+QString::fromLocal8Bit(strerror(code)),false,"macos_native"};}
 CFDictionaryRef macAsDictionary(CFTypeRef value){return value&&CFGetTypeID(value)==CFDictionaryGetTypeID()?static_cast<CFDictionaryRef>(value):nullptr;}
 CFArrayRef macAsArray(CFTypeRef value){return value&&CFGetTypeID(value)==CFArrayGetTypeID()?static_cast<CFArrayRef>(value):nullptr;}
 QStringList macStrings(CFTypeRef value){QStringList result;auto array=macAsArray(value);if(array)for(CFIndex i=0;i<CFArrayGetCount(array);++i){auto item=CFArrayGetValueAtIndex(array,i);if(item&&CFGetTypeID(item)==CFStringGetTypeID())result.push_back(macString(static_cast<CFStringRef>(item)));}return result;}
