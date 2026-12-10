@@ -6,6 +6,8 @@ class MacPlatform final: public PortableNetworkPlatform {
 public:
     using PortableNetworkPlatform::PortableNetworkPlatform;
     Result<QVector<Observation<NetworkInterface>>> interfaces(const TaskContext &context) override;
+    Result<QVector<Observation<Route>>> routes(const TaskContext &context) override;
+    Result<QVector<NetworkOwnership>> ownership(const TaskContext &context) override;
     FeatureState featureState(PlatformFeature feature)const override;
 };
 }
