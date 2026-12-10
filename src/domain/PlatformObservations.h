@@ -16,7 +16,8 @@ struct WiFiObservation {
     std::optional<int> signalDbm;
     std::optional<quint32> channel;
     std::optional<quint64> receiveBitsPerSecond, transmitBitsPerSecond;
-    bool connected=false;
+    std::optional<bool> connected=false;
+    QString limitation;
 };
 struct SocketObservation {
     Transport transport=Transport::Tcp;

@@ -12,6 +12,7 @@ public:
     Result<Observation<ProxyObservation>> proxy(const TaskContext &context) override;
     Result<QVector<Observation<SocketObservation>>> sockets(const TaskContext &context) override;
     Result<QVector<Observation<InterfaceCounters>>> traffic(const TaskContext &context) override;
+    Result<QVector<Observation<WiFiObservation>>> wifi(const TaskContext &context) override;
     FeatureState featureState(PlatformFeature feature)const override;
 private:CounterTracker counters_;
 };
