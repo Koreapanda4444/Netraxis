@@ -1,5 +1,6 @@
 #pragma once
 #include "NetworkPlatform.h"
+#include "NativeWatcher.h"
 #include <QMetaObject>
 #include <QObject>
 namespace netraxis {
@@ -7,7 +8,7 @@ enum class NetworkEventKind {
     ReachabilityReported,
     TransportReported,
     CaptivePortalReported,
-    MeteringReported
+    MeteringReported, NativeStateChanged
 };
 struct SystemNetworkEvent {
     quint64 sequence = 0;
@@ -21,6 +22,7 @@ class SystemNetworkEvents final : public QObject {
     Q_OBJECT
   public:
     explicit SystemNetworkEvents(QObject *parent = nullptr);
+    ~SystemNetworkEvents()override;
     Status start();
     void stop();
     FeatureState state() const {
@@ -32,6 +34,7 @@ class SystemNetworkEvents final : public QObject {
 
   private:
     void publish(NetworkEventKind kind, const QVariant &value, const QString &source);
+    std::unique_ptr<NativeWatcher> native_;
     QVector<QMetaObject::Connection> connections_;
     FeatureState state_{Availability::Unknown, Verification::Unverified,
                         "System event subscription has not started."};

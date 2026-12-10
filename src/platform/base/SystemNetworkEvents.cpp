@@ -6,14 +6,20 @@ namespace netraxis {
 SystemNetworkEvents::SystemNetworkEvents(QObject *parent) : QObject(parent) {
     qRegisterMetaType<SystemNetworkEvent>();
 }
+SystemNetworkEvents::~SystemNetworkEvents(){stop();}
 Status SystemNetworkEvents::start() {
     if (!QCoreApplication::instance() || QThread::currentThread() != QCoreApplication::instance()->thread() ||
         QThread::currentThread() != thread())
         return Status::failure({ErrorCode::InvalidInput,
                                 "System events must be initialized on the application thread.", false,
                                 "events"});
-    if (active_)
-        return success();
+    if (active_) return success();
+    native_=createNativeWatcher();
+    if(native_){
+        connect(native_.get(),&NativeWatcher::networkChanged,this,[this](const QString &source){publish(NetworkEventKind::NativeStateChanged,{},source);});
+        auto started=native_->start();if(started){active_=true;state_=native_->state();emit availabilityChanged();return success();}
+        native_->stop();native_.reset();
+    }
     if (!QNetworkInformation::instance() && !QNetworkInformation::loadDefaultBackend()) {
         state_ = {Availability::Unsupported, Verification::Skipped,
                   "No native Qt network information provider is available."};
@@ -59,6 +65,7 @@ void SystemNetworkEvents::publish(NetworkEventKind kind, const QVariant &value, 
         emit changed({++sequence_, kind, QDateTime::currentDateTimeUtc(), source, value, true});
 }
 void SystemNetworkEvents::stop() {
+    active_=false;if(native_){native_->stop();native_.reset();}
     for (const auto &connection : std::as_const(connections_))
         disconnect(connection);
     connections_.clear();
