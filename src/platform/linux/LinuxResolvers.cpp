@@ -36,6 +36,7 @@ Result<QVector<NetworkOwnership>> LinuxPlatform::ownership(const TaskContext &co
         if(nm.contains(nic.value.name)){owner.manager="NetworkManager";owner.managed=nm.value(nic.value.name);owner.canPersist=owner.managed;}
         else if(QFileInfo::exists("/run/systemd/netif/links/"+nic.value.nativeId)){QFile status("/run/systemd/netif/links/"+nic.value.nativeId);QString text;if(status.open(QIODevice::ReadOnly))text=QString::fromUtf8(status.read(65536));if(!text.contains("ADMIN_STATE=unmanaged")){owner.manager="systemd-networkd";owner.managed=true;}}
         else if(state.contains(QRegularExpression("(^|\\n)"+QRegularExpression::escape(nic.value.name)+"="))){owner.manager="ifupdown";owner.managed=true;}
+        else if(QFileInfo::exists("/run/dhcpcd.pid")||QFileInfo::exists("/run/dhclient.pid")||QFileInfo::exists("/run/dhclient."+nic.value.name+".pid")){owner.manager="DHCP client";owner.managed=true;}
         else if(linuxServicePresent("org.freedesktop.connman")){owner.manager="unknown / ConnMan";owner.managed=true;}
         result.push_back(owner);
     }return Result<QVector<NetworkOwnership>>::success(result);

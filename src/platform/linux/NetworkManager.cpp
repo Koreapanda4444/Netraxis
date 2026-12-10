@@ -1,5 +1,6 @@
 #include "NetworkManager.h"
 #include "LinuxPlatform.h"
+#include "LinuxChanges.h"
 #include "platform/base/PrivilegeBroker.h"
 #include <arpa/inet.h>
 namespace netraxis {
@@ -28,6 +29,6 @@ Status networkManagerApply(LinuxPlatform &platform,const PlatformChange &change,
     ipv4.remove("dns-data");ipv4.insert("dns",QVariant::fromValue(servers));ipv4.insert("dns-search",desired.searchDomains);ipv4.insert("ignore-auto-dns",!desired.useAutomatic.value_or(desired.servers.isEmpty()));settings.insert("ipv4",ipv4);auto ready=context.check();if(!ready)return ready;auto approved=permit.consume(change,platform.descriptor().hostIdentity);if(!approved)return approved;
     auto result=linuxBusCall("org.freedesktop.NetworkManager",connection.value().device,"org.freedesktop.NetworkManager.Device","Reapply",{QVariant::fromValue(settings),QVariant::fromValue(connection.value().version),quint32(1)},context);return result?success():Status::failure(result.error());
 }
-Result<PlatformChangeValue> LinuxPlatform::configuration(PlatformFeature feature,const QString &id,const TaskContext &context){if(feature==PlatformFeature::ResolverWrite)return networkManagerConfiguration(*this,id,context);return INetworkPlatform::configuration(feature,id,context);}
-Status LinuxPlatform::apply(const PlatformChange &change,const PrivilegePermit &permit,const TaskContext &context){auto valid=change.validate();if(!valid)return valid;auto capability=evaluateCapability(change.feature(),featureState(change.feature()),currentPermissions());if(!capability.canWrite)return Status::failure({ErrorCode::PermissionDenied,capability.state.reason,false,"linux"});if(change.feature()==PlatformFeature::ResolverWrite)return networkManagerApply(*this,change,permit,context);return PortableNetworkPlatform::apply(change,permit,context);}
+Result<PlatformChangeValue> LinuxPlatform::configuration(PlatformFeature feature,const QString &id,const TaskContext &context){if(feature==PlatformFeature::AddressWrite||feature==PlatformFeature::RouteWrite)return linuxKernelConfiguration(*this,feature,id,context);if(feature==PlatformFeature::ResolverWrite)return networkManagerConfiguration(*this,id,context);return INetworkPlatform::configuration(feature,id,context);}
+Status LinuxPlatform::apply(const PlatformChange &change,const PrivilegePermit &permit,const TaskContext &context){auto valid=change.validate();if(!valid)return valid;auto capability=evaluateCapability(change.feature(),featureState(change.feature()),currentPermissions());if(!capability.canWrite)return Status::failure({ErrorCode::PermissionDenied,capability.state.reason,false,"linux"});if(change.feature()==PlatformFeature::AddressWrite||change.feature()==PlatformFeature::RouteWrite)return linuxApplyKernel(*this,change,permit,context);if(change.feature()==PlatformFeature::ResolverWrite)return networkManagerApply(*this,change,permit,context);return PortableNetworkPlatform::apply(change,permit,context);}
 }
