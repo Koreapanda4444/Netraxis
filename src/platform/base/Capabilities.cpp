@@ -52,6 +52,7 @@ FeatureCapability evaluateCapability(PlatformFeature feature, const FeatureState
         result.state.availability = Availability::Supported;
         result.state.reason = "Process elevation is present. Explicit approval is still required.";
     }
+    if(!write&&provider.availability==Availability::RequiresElevation&&permissions.level==PrivilegeLevel::Elevated){result.state.availability=Availability::ReadOnly;result.state.reason=provider.reason;}
     result.canRead = !write && (result.state.availability == Availability::Supported ||
                                 result.state.availability == Availability::ReadOnly);
     result.canWrite = write && result.state.availability == Availability::Supported;
