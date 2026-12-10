@@ -1,5 +1,6 @@
 #pragma once
 #include "platform/base/PortableNetworkPlatform.h"
+#include "platform/base/CounterTracker.h"
 namespace netraxis {
 class LinuxPlatform final:public PortableNetworkPlatform {
 public:
@@ -12,8 +13,11 @@ public:
     Status apply(const PlatformChange &change,const PrivilegePermit &permit,const TaskContext &context)override;
     Result<QVector<Observation<WiFiObservation>>> wifi(const TaskContext &context)override;
     Result<Observation<FirewallInventory>> firewall(const TaskContext &context)override;
+    Result<QVector<Observation<SocketObservation>>> sockets(const TaskContext &context)override;
+    Result<QVector<Observation<InterfaceCounters>>> traffic(const TaskContext &context)override;
     Result<QVector<Observation<Route>>> routes(const TaskContext &context)override;
     Result<QVector<Observation<RoutingRule>>> routingRules(const TaskContext &context)override;
     Result<QVector<Observation<NetworkInterface>>> interfaces(const TaskContext &context)override;
+private:CounterTracker counters_;
 };
 }
