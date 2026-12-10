@@ -26,7 +26,9 @@ int main(int argc,char **argv){
     std::unique_ptr<netraxis::CoreRepository> repository;if(schema)repository=std::make_unique<netraxis::CoreRepository>(database);
     netraxis::MainWindow window(tasks,settingsStore,settings);window.setRepository(repository.get());
     if(!schema)window.showError(schema.error());
-    QObject::connect(&window,&netraxis::MainWindow::settingsChanged,&app,[&]{logger.setLevel(settings.logLevel);logger.write(netraxis::LogLevel::Info,netraxis::LogEvent::SettingsSaved);});
+    if(schema&&loaded)window.setDatabasePath(database.path());
+    QObject::connect(&window,&netraxis::MainWindow::dataDeleted,&app,[&]{logger.write(netraxis::LogLevel::Info,netraxis::LogEvent::DataDeleted);});
+    QObject::connect(&window,&netraxis::MainWindow::settingsChanged,&app,[&]{logger.setLevel(settings.logLevel);logger.write(netraxis::LogLevel::Info,netraxis::LogEvent::SettingsSaved);if(schema)window.setDatabasePath(database.path());});
     if(!logging)window.statusBar()->showMessage(logging.error().message);
     QObject::connect(&lifecycle,&netraxis::Lifecycle::activationRequested,&window,[&]{window.showNormal();window.raise();window.activateWindow();});
     QObject::connect(&app,&QCoreApplication::aboutToQuit,&lifecycle,&netraxis::Lifecycle::stop);

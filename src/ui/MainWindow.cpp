@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 #include "StatusSurface.h"
 #include "WorkspacePage.h"
+#include "StorageControls.h"
 #include "platform/SystemInfo.h"
 #include "core/Paths.h"
 #include <QLabel>
@@ -66,8 +67,13 @@ QWidget *MainWindow::settingsPage(){
         auto next=settings_;next.workerLimit=workers->value();next.timeoutMs=timeout->value();next.retentionDays=retention->value();next.storageMiB=budget->value();next.logLevel=static_cast<LogLevel>(level->currentIndex());next.geometry=saveGeometry();
         auto stored=store_.save(next);if(!stored){showError(stored.error());return;}settings_=next;tasks_.setConcurrency(next.workerLimit);emit settingsChanged();statusBar()->showMessage(tr("Settings saved."),4000);
     });
+    storage_=new StorageControls(tasks_,settings_,page);form->addRow(storage_);
+    connect(storage_,&StorageControls::busyChanged,workspaces_,&QWidget::setDisabled);
+    connect(storage_,&StorageControls::dataChanged,workspaces_,&WorkspacePage::reload);
+    connect(storage_,&StorageControls::dataDeleted,this,&MainWindow::dataDeleted);
     auto *scroll=new QScrollArea;scroll->setWidgetResizable(true);scroll->setWidget(page);return scroll;
 }
+void MainWindow::setDatabasePath(const QString &path){storage_->setDatabasePath(path);}
 void MainWindow::setRepository(CoreRepository *repository){workspaces_->setRepository(repository);}
 void MainWindow::showError(const Error &error){auto *message=new QMessageBox(QMessageBox::Warning,tr("Netraxis"),QString(),QMessageBox::Close,this);message->setAttribute(Qt::WA_DeleteOnClose);message->setTextFormat(Qt::PlainText);message->setText(error.message);message->open();}
 void MainWindow::closeEvent(QCloseEvent *event){if(store_.load()){auto next=settings_;next.geometry=saveGeometry();auto stored=store_.save(next);if(!stored)showError(stored.error());}QMainWindow::closeEvent(event);}
