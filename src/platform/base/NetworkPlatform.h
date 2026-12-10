@@ -33,6 +33,7 @@ struct ResolverSettings {
     QString interfaceNativeId;
     QVector<IpAddress> servers;
     QStringList searchDomains;
+    std::optional<bool> useAutomatic;
 };
 struct FirewallSettings {QString interfaceNativeId;QUuid ownerId;QVector<FirewallRule> rules;};
 using PlatformChangeValue = std::variant<AddressConfiguration, RouteConfiguration, ResolverSettings, FirewallSettings>;

@@ -27,7 +27,8 @@ Result<QVector<NetworkOwnership>> LinuxPlatform::ownership(const TaskContext &co
     auto nics=interfaces(context);if(!nics)return Result<QVector<NetworkOwnership>>::failure(nics.error());QHash<QString,bool> nm;
     if(linuxServicePresent("org.freedesktop.NetworkManager")){
         auto reply=linuxBusCall("org.freedesktop.NetworkManager","/org/freedesktop/NetworkManager","org.freedesktop.NetworkManager","GetDevices",{},context);
-        if(reply&&reply.value().arguments().size()==1){const auto devices=qdbus_cast<QList<QDBusObjectPath>>(reply.value().arguments()[0]);for(const auto &device:devices){auto props=linuxBusProperties("org.freedesktop.NetworkManager",device.path(),"org.freedesktop.NetworkManager.Device",context);if(props)nm.insert(unwrapBusValue(props.value().value("Interface")).toString(),unwrapBusValue(props.value().value("Managed")).toBool());}}
+        if(!reply)return Result<QVector<NetworkOwnership>>::failure(reply.error());
+        if(reply.value().arguments().size()==1){const auto devices=qdbus_cast<QList<QDBusObjectPath>>(reply.value().arguments()[0]);for(const auto &device:devices){auto props=linuxBusProperties("org.freedesktop.NetworkManager",device.path(),"org.freedesktop.NetworkManager.Device",context);if(!props)return Result<QVector<NetworkOwnership>>::failure(props.error());nm.insert(unwrapBusValue(props.value().value("Interface")).toString(),unwrapBusValue(props.value().value("Managed")).toBool());}}
     }
     QFile ifstate("/run/network/ifstate");QString state;if(ifstate.open(QIODevice::ReadOnly))state=QString::fromUtf8(ifstate.read(256*1024));QVector<NetworkOwnership> result;
     for(const auto &nic:nics.value()){

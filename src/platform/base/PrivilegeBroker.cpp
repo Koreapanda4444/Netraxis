@@ -42,7 +42,7 @@ Result<QByteArray> changeFingerprint(const PlatformChange &change) {
                 out << qint32(v.servers.size());
                 for (const auto &server : v.servers)
                     out << server.text();
-                out << v.searchDomains;
+                out << v.searchDomains << v.useAutomatic.value_or(v.servers.isEmpty());
             }
         },
         change.value);
