@@ -1,5 +1,6 @@
 #pragma once
 #include "platform/base/PortableNetworkPlatform.h"
+#include "platform/base/CounterTracker.h"
 namespace netraxis {
 class WindowsPlatform final:public PortableNetworkPlatform {
 public:
@@ -13,7 +14,9 @@ public:
     Result<PlatformChangeValue> configuration(PlatformFeature feature,const QString &nativeId,const TaskContext &context)override;
     Status apply(const PlatformChange &change,const PrivilegePermit &permit,const TaskContext &context)override;
     Result<Observation<FirewallInventory>> firewall(const TaskContext &context)override;
+    Result<QVector<Observation<InterfaceCounters>>> traffic(const TaskContext &context)override;
     Result<QVector<Observation<Route>>> routes(const TaskContext &context)override;
     Result<QVector<Observation<NetworkInterface>>> interfaces(const TaskContext &context)override;
+private:CounterTracker counters_;
 };
 }
