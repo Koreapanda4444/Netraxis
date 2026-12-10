@@ -6,6 +6,8 @@ public:
     explicit LinuxPlatform(PlatformDescriptor descriptor):PortableNetworkPlatform(std::move(descriptor)){}
     FeatureState featureState(PlatformFeature feature)const override;
     Result<QVector<Observation<NeighborRecord>>> neighbors(const TaskContext &context)override;
+    Result<QVector<Observation<ResolverConfiguration>>> resolvers(const TaskContext &context)override;
+    Result<QVector<NetworkOwnership>> ownership(const TaskContext &context)override;
     Result<QVector<Observation<Route>>> routes(const TaskContext &context)override;
     Result<QVector<Observation<RoutingRule>>> routingRules(const TaskContext &context)override;
     Result<QVector<Observation<NetworkInterface>>> interfaces(const TaskContext &context)override;

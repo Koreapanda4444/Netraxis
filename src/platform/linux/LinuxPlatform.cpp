@@ -8,7 +8,7 @@
 #include <QDir>
 namespace netraxis {
 FeatureState LinuxPlatform::featureState(PlatformFeature feature)const{
-    if(feature==PlatformFeature::Interfaces||feature==PlatformFeature::Addresses||feature==PlatformFeature::Routes||feature==PlatformFeature::Neighbors||feature==PlatformFeature::Events)return {Availability::ReadOnly,Verification::Unverified,"Available through Linux rtnetlink."};return PortableNetworkPlatform::featureState(feature);
+    if(feature==PlatformFeature::Interfaces||feature==PlatformFeature::Addresses||feature==PlatformFeature::Routes||feature==PlatformFeature::Neighbors||feature==PlatformFeature::Events||feature==PlatformFeature::Resolvers)return {Availability::ReadOnly,Verification::Unverified,"Available through Linux rtnetlink."};return PortableNetworkPlatform::featureState(feature);
 }
 Result<QVector<Observation<NetworkInterface>>> LinuxPlatform::interfaces(const TaskContext &context){
     ifinfomsg request{};request.ifi_family=AF_UNSPEC;auto messages=Netlink::request(NETLINK_ROUTE,RTM_GETLINK,NLM_F_DUMP,nativeBytes(request),context);if(!messages)return Result<QVector<Observation<NetworkInterface>>>::failure(messages.error());auto addresses=linuxAddresses(context);if(!addresses)return Result<QVector<Observation<NetworkInterface>>>::failure(addresses.error());QVector<Observation<NetworkInterface>> result;
