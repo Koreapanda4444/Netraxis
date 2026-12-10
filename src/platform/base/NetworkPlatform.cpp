@@ -18,5 +18,6 @@ Status PlatformChange::validate()const{
         return success();
     },value);
 }
+Result<PlatformChangeValue> INetworkPlatform::configuration(PlatformFeature,const QString &,const TaskContext &context){auto ready=context.check();return Result<PlatformChangeValue>::failure(ready?Error{ErrorCode::Unsupported,"This provider cannot capture restorable configuration.",false,"platform"}:ready.error());}
 QString platformFeatureName(PlatformFeature feature){switch(feature){case PlatformFeature::Interfaces:return "Interfaces";case PlatformFeature::Addresses:return "Addresses";case PlatformFeature::Routes:return "Routes";case PlatformFeature::Resolvers:return "DNS configuration";case PlatformFeature::Events:return "System network events";case PlatformFeature::AddressWrite:return "Address changes";case PlatformFeature::RouteWrite:return "Route changes";case PlatformFeature::ResolverWrite:return "DNS changes";}return "Unknown feature";}
 }
