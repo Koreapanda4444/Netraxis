@@ -8,6 +8,7 @@ public:
     Result<QVector<Observation<ResolverConfiguration>>> resolvers(const TaskContext &context)override;
     Result<QVector<Observation<DhcpLease>>> leases(const TaskContext &context)override;
     Result<QVector<Observation<NeighborRecord>>> neighbors(const TaskContext &context)override;
+    Result<QVector<Observation<WiFiObservation>>> wifi(const TaskContext &context)override;
     Result<QVector<Observation<Route>>> routes(const TaskContext &context)override;
     Result<QVector<Observation<NetworkInterface>>> interfaces(const TaskContext &context)override;
 };
