@@ -8,6 +8,8 @@ public:
     Result<QVector<Observation<NetworkInterface>>> interfaces(const TaskContext &context) override;
     Result<QVector<Observation<Route>>> routes(const TaskContext &context) override;
     Result<QVector<NetworkOwnership>> ownership(const TaskContext &context) override;
+    Result<QVector<Observation<ResolverConfiguration>>> resolvers(const TaskContext &context) override;
+    Result<Observation<ProxyObservation>> proxy(const TaskContext &context) override;
     FeatureState featureState(PlatformFeature feature)const override;
 };
 }
