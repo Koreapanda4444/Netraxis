@@ -3,6 +3,7 @@
 #include "core/TaskManager.h"
 #include "core/Settings.h"
 #include "storage/Schema.h"
+#include "storage/CoreRepository.h"
 #include "ui/MainWindow.h"
 #include "app/Lifecycle.h"
 #include <QMessageBox>
@@ -22,7 +23,8 @@ int main(int argc,char **argv){
     QObject::connect(&app,&QCoreApplication::aboutToQuit,&tasks,&netraxis::TaskManager::shutdown);
     netraxis::SqliteStore database;const auto path=netraxis::SqliteStore::defaultPath();
     const auto opened=path?database.open(path.value()):netraxis::Status::failure(path.error());const auto schema=opened?netraxis::Schema::migrate(database):opened;
-    netraxis::MainWindow window(tasks,settingsStore,settings);
+    std::unique_ptr<netraxis::CoreRepository> repository;if(schema)repository=std::make_unique<netraxis::CoreRepository>(database);
+    netraxis::MainWindow window(tasks,settingsStore,settings);window.setRepository(repository.get());
     if(!schema)window.showError(schema.error());
     QObject::connect(&window,&netraxis::MainWindow::settingsChanged,&app,[&]{logger.setLevel(settings.logLevel);logger.write(netraxis::LogLevel::Info,netraxis::LogEvent::SettingsSaved);});
     if(!logging)window.statusBar()->showMessage(logging.error().message);

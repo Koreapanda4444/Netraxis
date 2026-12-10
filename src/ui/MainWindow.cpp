@@ -1,5 +1,6 @@
 #include "MainWindow.h"
 #include "StatusSurface.h"
+#include "WorkspacePage.h"
 #include "platform/SystemInfo.h"
 #include "core/Paths.h"
 #include <QLabel>
@@ -22,7 +23,8 @@ MainWindow::MainWindow(TaskManager &tasks,SettingsStore &store,RuntimeSettings &
     auto *split=new QSplitter(this);auto *nav=new QListWidget(split);nav->setObjectName("navigation");
     nav->addItems({tr("Overview"),tr("Workspaces"),tr("Devices"),tr("Diagnostics"),tr("Settings")});nav->setMinimumWidth(140);
     auto *pages=new QStackedWidget(split);pages->addWidget(overview());
-    for(auto text:{tr("No workspaces saved."),tr("Device collection has not run.")}){auto *page=new QWidget;auto *layout=new QVBoxLayout(page);layout->addWidget(new QLabel(text,page));layout->addWidget(new StatusSurface({Availability::Unsupported,Verification::Unverified,tr("Collection is unavailable in this build.")},page));layout->addStretch();pages->addWidget(page);}
+    workspaces_=new WorkspacePage;pages->addWidget(workspaces_);
+    for(auto text:{tr("Device collection has not run.")}){auto *page=new QWidget;auto *layout=new QVBoxLayout(page);layout->addWidget(new QLabel(text,page));layout->addWidget(new StatusSurface({Availability::Unsupported,Verification::Unverified,tr("Collection is unavailable in this build.")},page));layout->addStretch();pages->addWidget(page);}
     pages->addWidget(diagnostics());pages->addWidget(settingsPage());
     split->setStretchFactor(1,1);split->setSizes({180,880});setCentralWidget(split);
     connect(nav,&QListWidget::currentRowChanged,pages,&QStackedWidget::setCurrentIndex);nav->setCurrentRow(0);
@@ -66,6 +68,7 @@ QWidget *MainWindow::settingsPage(){
     });
     auto *scroll=new QScrollArea;scroll->setWidgetResizable(true);scroll->setWidget(page);return scroll;
 }
+void MainWindow::setRepository(CoreRepository *repository){workspaces_->setRepository(repository);}
 void MainWindow::showError(const Error &error){auto *message=new QMessageBox(QMessageBox::Warning,tr("Netraxis"),QString(),QMessageBox::Close,this);message->setAttribute(Qt::WA_DeleteOnClose);message->setTextFormat(Qt::PlainText);message->setText(error.message);message->open();}
 void MainWindow::closeEvent(QCloseEvent *event){if(store_.load()){auto next=settings_;next.geometry=saveGeometry();auto stored=store_.save(next);if(!stored)showError(stored.error());}QMainWindow::closeEvent(event);}
 }

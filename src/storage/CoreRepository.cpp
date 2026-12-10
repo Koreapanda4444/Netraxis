@@ -1,0 +1,55 @@
+#include "CoreRepository.h"
+#include <QSqlQuery>
+#include <QJsonArray>
+#include <QJsonDocument>
+namespace netraxis {
+namespace {
+QString id(const QUuid &v){return v.toString(QUuid::WithoutBraces);}
+Error corrupt(){return {ErrorCode::CorruptData,"A stored network record is invalid.",false,"repository"};}
+QJsonObject encode(const NetworkInterface &v){
+    QJsonObject o{{"id",id(v.id)},{"host",id(v.hostId)},{"native",v.nativeId},{"name",v.name},{"kind",int(v.kind)},{"hardware",QString::fromLatin1(v.hardwareAddress.toHex())}};
+    if(v.operational)o.insert("operational",*v.operational);if(v.mtu)o.insert("mtu",double(*v.mtu));QJsonArray addresses;
+    for(const auto &a:v.addresses)addresses.append(QJsonObject{{"address",a.address->text()},{"prefix",a.prefix},{"origin",int(a.origin)},{"preferred",a.preferredUntil.toUTC().toString(Qt::ISODateWithMs)},{"valid",a.validUntil.toUTC().toString(Qt::ISODateWithMs)}});o.insert("addresses",addresses);return o;
+}
+Result<NetworkInterface> decodeInterface(const QJsonObject &o){
+    NetworkInterface v;v.id=QUuid(o.value("id").toString());v.hostId=QUuid(o.value("host").toString());v.nativeId=o.value("native").toString();v.name=o.value("name").toString();v.kind=static_cast<InterfaceKind>(o.value("kind").toInt(-1));
+    auto hex=o.value("hardware").toString().toLatin1();v.hardwareAddress=QByteArray::fromHex(hex);if(v.hardwareAddress.toHex()!=hex.toLower()||!o.value("addresses").isArray())return Result<NetworkInterface>::failure(corrupt());
+    if(o.contains("operational")){if(!o.value("operational").isBool())return Result<NetworkInterface>::failure(corrupt());v.operational=o.value("operational").toBool();}
+    if(o.contains("mtu")){double n=o.value("mtu").toDouble(-1);if(n<1||n>4294967295.0||n!=quint32(n))return Result<NetworkInterface>::failure(corrupt());v.mtu=quint32(n);}
+    for(const auto &entry:o.value("addresses").toArray()){
+        if(!entry.isObject())return Result<NetworkInterface>::failure(corrupt());auto a=entry.toObject();auto parsed=IpAddress::parse(a.value("address").toString());if(!parsed)return Result<NetworkInterface>::failure(corrupt());
+        v.addresses.push_back({parsed.value(),a.value("prefix").toInt(-1),static_cast<AddressOrigin>(a.value("origin").toInt(-1)),QDateTime::fromString(a.value("preferred").toString(),Qt::ISODateWithMs),QDateTime::fromString(a.value("valid").toString(),Qt::ISODateWithMs)});
+    }
+    return v.validate()?Result<NetworkInterface>::success(v):Result<NetworkInterface>::failure(corrupt());
+}
+}
+Status CoreRepository::put(const QString &table,const QString &column,const QUuid &key,const QUuid &parent,const QJsonObject &payload){
+    auto ready=store_.checkThread();if(!ready)return ready;QSqlQuery q(store_.database());q.prepare(QString("INSERT INTO %1(id,%2,payload) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET %2=excluded.%2,payload=excluded.payload").arg(table,column));q.addBindValue(id(key));q.addBindValue(id(parent));q.addBindValue(QString::fromUtf8(QJsonDocument(payload).toJson(QJsonDocument::Compact)));return q.exec()?success():Status::failure(storageError("Save network record"));
+}
+Result<QVector<QJsonObject>> CoreRepository::rows(const QString &table,const QString &column,const QUuid &parent){
+    auto ready=store_.checkThread();if(!ready)return Result<QVector<QJsonObject>>::failure(ready.error());QSqlQuery q(store_.database());q.prepare(QString("SELECT payload FROM %1 WHERE %2=? ORDER BY id").arg(table,column));q.addBindValue(id(parent));if(!q.exec())return Result<QVector<QJsonObject>>::failure(storageError("Read network records"));QVector<QJsonObject> result;
+    while(q.next()){auto doc=QJsonDocument::fromJson(q.value(0).toByteArray());if(!doc.isObject())return Result<QVector<QJsonObject>>::failure(corrupt());result.push_back(doc.object());}return Result<QVector<QJsonObject>>::success(result);
+}
+Status CoreRepository::save(const NetworkWorkspace &v){
+    auto valid=v.validate();if(!valid)return valid;valid=store_.checkThread();if(!valid)return valid;QSqlQuery q(store_.database());q.prepare("INSERT INTO workspaces VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,created_at=excluded.created_at");q.addBindValue(id(v.id));q.addBindValue(v.name);q.addBindValue(v.createdAt.toUTC().toString(Qt::ISODateWithMs));return q.exec()?success():Status::failure(storageError("Save workspace"));
+}
+Result<QVector<NetworkWorkspace>> CoreRepository::workspaces(){
+    auto ready=store_.checkThread();if(!ready)return Result<QVector<NetworkWorkspace>>::failure(ready.error());QSqlQuery q(store_.database());if(!q.exec("SELECT id,name,created_at FROM workspaces ORDER BY name,id"))return Result<QVector<NetworkWorkspace>>::failure(storageError("Read workspaces"));QVector<NetworkWorkspace> result;
+    while(q.next()){NetworkWorkspace v{QUuid(q.value(0).toString()),q.value(1).toString(),QDateTime::fromString(q.value(2).toString(),Qt::ISODateWithMs)};if(!v.validate())return Result<QVector<NetworkWorkspace>>::failure(corrupt());result.push_back(v);}return Result<QVector<NetworkWorkspace>>::success(result);
+}
+Status CoreRepository::save(const Host &v,const QUuid &workspace){auto valid=v.validate();return valid?put("hosts","workspace_id",v.id,workspace,{{"id",id(v.id)},{"native",v.nativeId},{"name",v.name},{"platform",v.platform}}):valid;}
+Result<QVector<Host>> CoreRepository::hosts(const QUuid &workspace){auto objects=rows("hosts","workspace_id",workspace);if(!objects)return Result<QVector<Host>>::failure(objects.error());QVector<Host> result;for(const auto &o:objects.value()){Host v{QUuid(o.value("id").toString()),o.value("native").toString(),o.value("name").toString(),o.value("platform").toString()};if(!v.validate())return Result<QVector<Host>>::failure(corrupt());result.push_back(v);}return Result<QVector<Host>>::success(result);}
+Status CoreRepository::save(const NetworkInterface &v){auto valid=v.validate();return valid?put("interfaces","host_id",v.id,v.hostId,encode(v)):valid;}
+Result<QVector<NetworkInterface>> CoreRepository::interfaces(const QUuid &host){auto objects=rows("interfaces","host_id",host);if(!objects)return Result<QVector<NetworkInterface>>::failure(objects.error());QVector<NetworkInterface> result;for(const auto &o:objects.value()){auto v=decodeInterface(o);if(!v)return Result<QVector<NetworkInterface>>::failure(v.error());result.push_back(v.value());}return Result<QVector<NetworkInterface>>::success(result);}
+Status CoreRepository::save(const RouterProfile &v){auto valid=v.validate();return valid?put("routers","workspace_id",v.id,v.workspaceId,{{"id",id(v.id)},{"workspace",id(v.workspaceId)},{"name",v.name},{"adapter",v.adapterId},{"credential_ref",v.credentialRef},{"endpoint",v.endpoint.toString()},{"plaintext_acknowledged",v.plaintextAcknowledged}}):valid;}
+Result<QVector<RouterProfile>> CoreRepository::routers(const QUuid &workspace){auto objects=rows("routers","workspace_id",workspace);if(!objects)return Result<QVector<RouterProfile>>::failure(objects.error());QVector<RouterProfile> result;for(const auto &o:objects.value()){RouterProfile v{QUuid(o.value("id").toString()),QUuid(o.value("workspace").toString()),o.value("name").toString(),o.value("adapter").toString(),o.value("credential_ref").toString(),QUrl(o.value("endpoint").toString()),o.value("plaintext_acknowledged").toBool()};if(!v.validate())return Result<QVector<RouterProfile>>::failure(corrupt());result.push_back(v);}return Result<QVector<RouterProfile>>::success(result);}
+Status CoreRepository::save(const LanDevice &v){auto valid=v.validate();if(!valid)return valid;QJsonArray addresses;for(const auto &a:v.addresses)addresses.append(a.text());return put("devices","workspace_id",v.id,v.workspaceId,{{"id",id(v.id)},{"workspace",id(v.workspaceId)},{"name",v.name},{"hardware",QString::fromLatin1(v.hardwareAddress.toHex())},{"addresses",addresses}});}
+Result<QVector<LanDevice>> CoreRepository::devices(const QUuid &workspace){auto objects=rows("devices","workspace_id",workspace);if(!objects)return Result<QVector<LanDevice>>::failure(objects.error());QVector<LanDevice> result;for(const auto &o:objects.value()){LanDevice v{QUuid(o.value("id").toString()),QUuid(o.value("workspace").toString()),o.value("name").toString(),QByteArray::fromHex(o.value("hardware").toString().toLatin1()),{}};for(const auto &entry:o.value("addresses").toArray()){auto address=IpAddress::parse(entry.toString());if(!address)return Result<QVector<LanDevice>>::failure(corrupt());v.addresses.push_back(address.value());}if(!v.validate())return Result<QVector<LanDevice>>::failure(corrupt());result.push_back(v);}return Result<QVector<LanDevice>>::success(result);}
+Status CoreRepository::remove(EntityKind kind,const QUuid &key){
+    const QStringList tables{"workspaces","hosts","interfaces","routers","devices"};if(int(kind)<0||int(kind)>=tables.size()||key.isNull())return Status::failure(corrupt());auto ready=store_.checkThread();if(!ready)return ready;QSqlQuery q(store_.database());q.prepare("DELETE FROM "+tables[int(kind)]+" WHERE id=?");q.addBindValue(id(key));return q.exec()?success():Status::failure(storageError("Delete record"));
+}
+Status CoreRepository::append(const Observation<NetworkInterface> &v){
+    auto valid=v.value.validate();if(!valid)return valid;valid=v.evidence.validate();if(!valid)return valid;if(v.evidence.subjectId!=v.value.id)return Status::failure(corrupt());valid=store_.checkThread();if(!valid)return valid;
+    QSqlQuery q(store_.database());q.prepare("INSERT INTO observations VALUES(?,?,?,?)");q.addBindValue(id(v.evidence.id));q.addBindValue(id(v.value.id));q.addBindValue(v.evidence.observedAt.toMSecsSinceEpoch());q.addBindValue(QString::fromUtf8(QJsonDocument(QJsonObject{{"value",encode(v.value)},{"evidence",v.evidence.toJson()}}).toJson(QJsonDocument::Compact)));return q.exec()?success():Status::failure(storageError("Save observation"));
+}
+}
