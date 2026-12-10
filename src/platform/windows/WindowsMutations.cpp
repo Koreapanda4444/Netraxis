@@ -1,6 +1,7 @@
 #include "WindowsCom.h"
 #include "WindowsPlatform.h"
 #include "WindowsAddressDns.h"
+#include "WindowsRouteChanges.h"
 #include "platform/base/PrivilegeBroker.h"
 #include "platform/base/FirewallCodec.h"
 #include <QJsonDocument>
@@ -33,10 +34,12 @@ Status writeFirewall(WindowsPlatform &platform,const PlatformChange &change,cons
 }
 }
 Result<PlatformChangeValue> WindowsPlatform::configuration(PlatformFeature feature,const QString &nativeId,const TaskContext &context){
+    if(feature==PlatformFeature::RouteWrite)return windowsRouteConfiguration(*this,nativeId,context);
     if(feature==PlatformFeature::FirewallWrite){auto baseline=firewallBaseline(*this,nativeId,context);return baseline?Result<PlatformChangeValue>::success(baseline.value()):Result<PlatformChangeValue>::failure(baseline.error());}return windowsAddressDnsConfiguration(*this,feature,nativeId,context);
 }
 Status WindowsPlatform::apply(const PlatformChange &change,const PrivilegePermit &permit,const TaskContext &context){
     auto valid=change.validate();if(!valid)return valid;auto ready=context.check();if(!ready)return ready;auto capability=evaluateCapability(change.feature(),featureState(change.feature()),currentPermissions());if(!capability.canWrite)return Status::failure({ErrorCode::PermissionDenied,capability.state.reason,false,"windows"});
+    if(change.feature()==PlatformFeature::RouteWrite)return windowsApplyRoutes(*this,change,permit,context);
     if(change.feature()==PlatformFeature::FirewallWrite)return writeFirewall(*this,change,permit,context);return windowsApplyAddressDns(*this,change,permit,context);
 }
 }

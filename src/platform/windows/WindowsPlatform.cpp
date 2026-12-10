@@ -4,6 +4,7 @@
 namespace netraxis {
 FeatureState WindowsPlatform::featureState(PlatformFeature feature)const{
     if(feature==PlatformFeature::Interfaces||feature==PlatformFeature::Addresses||feature==PlatformFeature::Routes||feature==PlatformFeature::Resolvers||feature==PlatformFeature::Dhcp||feature==PlatformFeature::Neighbors||feature==PlatformFeature::WiFi||feature==PlatformFeature::Sockets||feature==PlatformFeature::Processes||feature==PlatformFeature::Firewall)return {Availability::ReadOnly,Verification::Unverified,"Available through Windows IP Helper."};
+    if(feature==PlatformFeature::RouteWrite)return {Availability::RequiresElevation,Verification::Unverified,"Approved active manual routes and route metrics only; system and DHCP routes are preserved."};
     if(feature==PlatformFeature::AddressWrite)return {Availability::RequiresElevation,Verification::Unverified,"Approved changes to manual static addresses only; dynamic addresses are preserved."};
     if(feature==PlatformFeature::ResolverWrite)return {WindowsDnsApi().available()?Availability::RequiresElevation:Availability::Unsupported,Verification::Unverified,"IPv4 adapter DNS settings require the native Windows 10 DNS configuration API and approval."};
     if(feature==PlatformFeature::FirewallWrite)return {Availability::RequiresElevation,Verification::Unverified,"Only explicitly approved Netraxis-owned firewall rule sets can be modified."};
