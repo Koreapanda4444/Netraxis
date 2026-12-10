@@ -36,6 +36,13 @@ jobs:
           binary = root / ('netraxis.exe' if sys.platform == 'win32' else 'netraxis.app/Contents/MacOS/netraxis' if sys.platform == 'darwin' else 'netraxis')
           with tempfile.TemporaryDirectory() as directory:
               environment = dict(os.environ, XDG_DATA_HOME=directory, XDG_CONFIG_HOME=directory)
+              import json
+              report = subprocess.run([str(binary.resolve()), '--platform-report'], env=environment, capture_output=True, text=True, timeout=20)
+              if report.returncode != 0:
+                  raise SystemExit(f'Native inventory failed: {report.stdout} {report.stderr}')
+              inventory = json.loads(report.stdout)
+              if inventory['status'] != 'observed' or inventory['interfaces'] < 1:
+                  raise SystemExit(f'No native interfaces observed: {inventory}')
               process = subprocess.Popen([str(binary.resolve())], env=environment)
               try:
                   code = process.wait(timeout=3)

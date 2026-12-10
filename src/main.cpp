@@ -1,4 +1,9 @@
 #include <QApplication>
+#include <QCommandLineParser>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTextStream>
+#include "platform/base/PlatformFactory.h"
 #include "core/Logger.h"
 #include "core/TaskManager.h"
 #include "core/Settings.h"
@@ -11,6 +16,14 @@
 int main(int argc,char **argv){
     QApplication app(argc,argv);
     QCoreApplication::setOrganizationName("Netraxis");QCoreApplication::setApplicationName("Netraxis");QCoreApplication::setApplicationVersion("0.1.0");
+    QCommandLineParser parser;parser.addHelpOption();parser.addVersionOption();parser.addOption({"platform-report","Report the selected provider and interface count as JSON."});parser.process(app);
+    if(parser.isSet("platform-report")){
+        auto backend=netraxis::createNetworkPlatform();if(!backend){QTextStream(stdout)<<QJsonDocument(QJsonObject{{"status","unavailable"},{"error",backend.error().message}}).toJson(QJsonDocument::Compact)<<Qt::endl;return 2;}
+        netraxis::TaskContext context(std::make_shared<std::atomic_bool>(false),QDeadlineTimer(10000));auto inventory=backend.value()->interfaces(context);
+        QJsonObject report{{"backend",backend.value()->descriptor().name},{"provider",backend.value()->descriptor().implementation},{"status",inventory?"observed":"unavailable"}};
+        if(inventory)report.insert("interfaces",int(inventory.value().size()));else report.insert("error",inventory.error().message);
+        QTextStream(stdout)<<QJsonDocument(report).toJson(QJsonDocument::Compact)<<Qt::endl;return inventory?0:2;
+    }
     netraxis::Lifecycle lifecycle;const auto started=lifecycle.start();
     if(started==netraxis::Lifecycle::Start::Activated)return 0;
     if(started!=netraxis::Lifecycle::Start::Primary){QMessageBox::warning(nullptr,"Netraxis",lifecycle.error());return 2;}
