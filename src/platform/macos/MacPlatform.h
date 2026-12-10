@@ -13,6 +13,8 @@ public:
     Result<QVector<Observation<SocketObservation>>> sockets(const TaskContext &context) override;
     Result<QVector<Observation<InterfaceCounters>>> traffic(const TaskContext &context) override;
     Result<QVector<Observation<WiFiObservation>>> wifi(const TaskContext &context) override;
+    Result<PlatformChangeValue> configuration(PlatformFeature feature,const QString &nativeId,const TaskContext &context) override;
+    Status apply(const PlatformChange &change,const PrivilegePermit &permit,const TaskContext &context) override;
     FeatureState featureState(PlatformFeature feature)const override;
 private:CounterTracker counters_;
 };
