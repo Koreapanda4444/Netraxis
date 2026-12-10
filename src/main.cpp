@@ -2,6 +2,7 @@
 #include "core/Logger.h"
 #include "core/TaskManager.h"
 #include "core/Settings.h"
+#include "storage/Schema.h"
 #include "ui/MainWindow.h"
 #include "app/Lifecycle.h"
 #include <QMessageBox>
@@ -19,7 +20,10 @@ int main(int argc,char **argv){
     logger.setLevel(settings.logLevel);
     netraxis::TaskManager tasks;tasks.setConcurrency(settings.workerLimit);
     QObject::connect(&app,&QCoreApplication::aboutToQuit,&tasks,&netraxis::TaskManager::shutdown);
+    netraxis::SqliteStore database;const auto path=netraxis::SqliteStore::defaultPath();
+    const auto opened=path?database.open(path.value()):netraxis::Status::failure(path.error());const auto schema=opened?netraxis::Schema::migrate(database):opened;
     netraxis::MainWindow window(tasks,settingsStore,settings);
+    if(!schema)window.showError(schema.error());
     QObject::connect(&window,&netraxis::MainWindow::settingsChanged,&app,[&]{logger.setLevel(settings.logLevel);logger.write(netraxis::LogLevel::Info,netraxis::LogEvent::SettingsSaved);});
     if(!logging)window.statusBar()->showMessage(logging.error().message);
     QObject::connect(&lifecycle,&netraxis::Lifecycle::activationRequested,&window,[&]{window.showNormal();window.raise();window.activateWindow();});
