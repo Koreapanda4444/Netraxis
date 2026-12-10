@@ -5,6 +5,8 @@ class WindowsPlatform final:public PortableNetworkPlatform {
 public:
     explicit WindowsPlatform(PlatformDescriptor descriptor):PortableNetworkPlatform(std::move(descriptor)){}
     FeatureState featureState(PlatformFeature feature)const override;
+    Result<QVector<Observation<ResolverConfiguration>>> resolvers(const TaskContext &context)override;
+    Result<QVector<Observation<DhcpLease>>> leases(const TaskContext &context)override;
     Result<QVector<Observation<Route>>> routes(const TaskContext &context)override;
     Result<QVector<Observation<NetworkInterface>>> interfaces(const TaskContext &context)override;
 };
