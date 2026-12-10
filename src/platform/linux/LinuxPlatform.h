@@ -10,6 +10,7 @@ public:
     Result<QVector<NetworkOwnership>> ownership(const TaskContext &context)override;
     Result<PlatformChangeValue> configuration(PlatformFeature feature,const QString &nativeId,const TaskContext &context)override;
     Status apply(const PlatformChange &change,const PrivilegePermit &permit,const TaskContext &context)override;
+    Result<QVector<Observation<WiFiObservation>>> wifi(const TaskContext &context)override;
     Result<QVector<Observation<Route>>> routes(const TaskContext &context)override;
     Result<QVector<Observation<RoutingRule>>> routingRules(const TaskContext &context)override;
     Result<QVector<Observation<NetworkInterface>>> interfaces(const TaskContext &context)override;
