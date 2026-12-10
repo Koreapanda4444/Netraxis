@@ -1,5 +1,6 @@
 #include <QApplication>
 #include "core/Logger.h"
+#include "core/TaskManager.h"
 #include "ui/MainWindow.h"
 #include "app/Lifecycle.h"
 #include <QMessageBox>
@@ -13,6 +14,8 @@ int main(int argc,char **argv){
     netraxis::Logger logger;const auto logging=logger.open();
     if(logging)logger.write(netraxis::LogLevel::Info,netraxis::LogEvent::Started);
     QObject::connect(&app,&QCoreApplication::aboutToQuit,&app,[&]{logger.write(netraxis::LogLevel::Info,netraxis::LogEvent::Stopping);});
+    netraxis::TaskManager tasks;
+    QObject::connect(&app,&QCoreApplication::aboutToQuit,&tasks,&netraxis::TaskManager::shutdown);
     netraxis::MainWindow window;
     if(!logging)window.statusBar()->showMessage(logging.error().message);
     QObject::connect(&lifecycle,&netraxis::Lifecycle::activationRequested,&window,[&]{window.showNormal();window.raise();window.activateWindow();});
