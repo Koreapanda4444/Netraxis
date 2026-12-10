@@ -1,0 +1,7 @@
+/build*/
+/out/
+CMakeUserPresets.json
+*.user
+*.log
+*.sqlite*
+.DS_Store
