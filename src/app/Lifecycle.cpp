@@ -1,4 +1,5 @@
 #include "Lifecycle.h"
+#include "core/Paths.h"
 #include <QStandardPaths>
 #include <QDir>
 #include <QFile>
@@ -6,9 +7,8 @@
 #include <QCryptographicHash>
 namespace netraxis {
 Lifecycle::Start Lifecycle::start(){
-    const auto directory=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
-    if(directory.isEmpty()||!QDir().mkpath(directory)){error_="Cannot create the application data directory.";return Start::Failed;}
-    QFile::setPermissions(directory,QFileDevice::ReadOwner|QFileDevice::WriteOwner|QFileDevice::ExeOwner);
+    const auto location=dataDirectory();if(!location){error_=location.error().message;return Start::Failed;}
+    const auto directory=location.value();
     const auto channel="netraxis-"+QString::fromLatin1(QCryptographicHash::hash(directory.toUtf8(),QCryptographicHash::Sha256).toHex().left(24));
     lock_=std::make_unique<QLockFile>(directory+"/instance.lock");
     if(!lock_->tryLock(0)){
