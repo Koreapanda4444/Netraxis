@@ -3,6 +3,7 @@
 namespace netraxis {
 FeatureState WindowsPlatform::featureState(PlatformFeature feature)const{
     if(feature==PlatformFeature::Interfaces||feature==PlatformFeature::Addresses||feature==PlatformFeature::Routes||feature==PlatformFeature::Resolvers||feature==PlatformFeature::Dhcp||feature==PlatformFeature::Neighbors||feature==PlatformFeature::WiFi||feature==PlatformFeature::Sockets||feature==PlatformFeature::Processes||feature==PlatformFeature::Firewall)return {Availability::ReadOnly,Verification::Unverified,"Available through Windows IP Helper."};
+    if(feature==PlatformFeature::FirewallWrite)return {Availability::RequiresElevation,Verification::Unverified,"Only explicitly approved Netraxis-owned firewall rule sets can be modified."};
     return PortableNetworkPlatform::featureState(feature);
 }
 Result<QVector<Observation<NetworkInterface>>> WindowsPlatform::interfaces(const TaskContext &context){

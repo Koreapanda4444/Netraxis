@@ -9,8 +9,9 @@ PlatformFeature PlatformChange::feature() const {
                 return PlatformFeature::AddressWrite;
             else if constexpr (std::is_same_v<T, RouteConfiguration>)
                 return PlatformFeature::RouteWrite;
-            else
+            else if constexpr (std::is_same_v<T, ResolverSettings>)
                 return PlatformFeature::ResolverWrite;
+            else return PlatformFeature::FirewallWrite;
         },
         value);
 }
@@ -52,6 +53,9 @@ Status PlatformChange::validate() const {
                     if (!valid)
                         return valid;
                 }
+            } else if constexpr(std::is_same_v<T, FirewallSettings>){
+                if(v.ownerId.isNull()||v.interfaceNativeId!=v.ownerId.toString(QUuid::WithoutBraces)||v.rules.size()>512)return invalid();QSet<QUuid> seen;
+                for(const auto &rule:v.rules){auto valid=rule.validate();if(!valid)return valid;if(rule.ownerId!=v.ownerId||!rule.nativeId.isEmpty()||seen.contains(rule.id))return invalid();seen.insert(rule.id);}return success();
             } else {
                 ResolverConfiguration config;
                 config.interfaceId = id;

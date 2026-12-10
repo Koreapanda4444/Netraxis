@@ -38,7 +38,7 @@ FeatureCapability evaluateCapability(PlatformFeature feature, const FeatureState
                                      const PermissionState &permissions) {
     FeatureCapability result{feature, provider, false, false};
     const bool write = feature == PlatformFeature::AddressWrite || feature == PlatformFeature::RouteWrite ||
-                       feature == PlatformFeature::ResolverWrite;
+                       feature == PlatformFeature::ResolverWrite || feature == PlatformFeature::FirewallWrite;
     if (write && provider.availability == Availability::Supported &&
         permissions.level != PrivilegeLevel::Elevated) {
         result.state.availability = permissions.level == PrivilegeLevel::Unknown

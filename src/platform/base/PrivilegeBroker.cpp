@@ -36,6 +36,8 @@ Result<QByteArray> changeFingerprint(const PlatformChange &change) {
                         out << *r.metric;
                     out << r.nativeTable;
                 }
+            } else if constexpr(std::is_same_v<T, FirewallSettings>){
+                out<<v.ownerId<<qint32(v.rules.size());for(const auto &r:v.rules){out<<r.id<<r.ownerId<<r.name<<qint32(r.action)<<qint32(r.direction)<<bool(r.transport);if(r.transport)out<<qint32(*r.transport);out<<r.ports<<qint32(r.peers.size());for(const auto &peer:r.peers)out<<peer.text();}
             } else {
                 out << qint32(v.servers.size());
                 for (const auto &server : v.servers)
