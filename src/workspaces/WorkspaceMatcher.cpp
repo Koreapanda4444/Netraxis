@@ -50,7 +50,9 @@ WorkspaceMatch WorkspaceMatcher::match(const NetworkEnvironment &environment,
         bool close = false;
         for (const auto &candidate : result.candidates)
             if (candidate.workspaceId != best.workspaceId && !candidate.match.conflict &&
-                candidate.match.score >= best.match.score - 15)
+                (candidate.match.score >= best.match.score - 15 ||
+                 (candidate.match.strongAnchor && candidate.match.matchedKinds >= 3 &&
+                  candidate.match.score >= 65)))
                 close = true;
         if (!close) {
             result.kind = WorkspaceMatchKind::Recognized;
@@ -65,7 +67,7 @@ WorkspaceMatch WorkspaceMatcher::match(const NetworkEnvironment &environment,
                         "Choose explicitly.";
     } else {
         result.kind = WorkspaceMatchKind::Unknown;
-        result.reason = "No saved workspace has enough unconflicted evidence for automatic recognition. "
+        result.reason = "Current evidence and workspace policies do not permit automatic selection. "
                         "Choose explicitly or remember this network.";
     }
     return result;
