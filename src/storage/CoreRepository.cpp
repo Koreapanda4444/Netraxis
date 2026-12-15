@@ -152,8 +152,13 @@ Result<QVector<NetworkWorkspace>> CoreRepository::workspaces() {
         return Result<QVector<NetworkWorkspace>>::failure(storageError("Read workspaces"));
     QVector<NetworkWorkspace> result;
     while (q.next()) {
-        NetworkWorkspace v{QUuid(q.value(0).toString()), q.value(1).toString(),
-                           QDateTime::fromString(q.value(2).toString(), Qt::ISODateWithMs)};
+        NetworkWorkspace v{QUuid(q.value(0).toString()),
+                           q.value(1).toString(),
+                           QDateTime::fromString(q.value(2).toString(), Qt::ISODateWithMs),
+                           {},
+                           true,
+                           WorkspacePolicy::RecognizeWhenConfident,
+                           {}};
         v.description = q.value(3).toString();
         v.enabled = q.value(4).toInt() != 0;
         v.policy = static_cast<WorkspacePolicy>(q.value(5).toInt());

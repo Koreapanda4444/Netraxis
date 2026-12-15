@@ -25,7 +25,7 @@ class WorkspacePage final : public QWidget {
     const NetworkWorkspace *selected() const;
     CoreRepository *repository_ = nullptr;
     WorkspaceSession *session_ = nullptr;
-    QTableWidget *table_, *candidates_, *networks_, *links_, *history_;
+    QTableWidget *table_, *currentNetworks_, *candidates_, *networks_, *links_, *history_;
     QLabel *current_, *detailState_;
     QPushButton *select_, *remember_;
     QVector<NetworkWorkspace> records_;

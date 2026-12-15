@@ -106,6 +106,9 @@ WorkspacePage::WorkspacePage(QWidget *parent) : QWidget(parent) {
         tabs->addTab(page, label);
         return table;
     };
+    currentNetworks_ =
+        tab(tr("Current network"), "workspaceCurrentNetworks",
+            {tr("Interface ID"), tr("Observed identity"), tr("Sources"), tr("Captured")}, nullptr);
     candidates_ = tab(tr("Recognition reasons"), "workspaceCandidates",
                       {tr("Candidate"), tr("Match score / 100"), tr("Reasons")}, nullptr);
     QHBoxLayout *networkBar = nullptr;
@@ -310,6 +313,7 @@ void WorkspacePage::reload() {
 }
 void WorkspacePage::renderSession() {
     candidates_->setRowCount(0);
+    currentNetworks_->setRowCount(0);
     bool ready = session_ && session_->environment().fresh();
     select_->setEnabled(ready && selected() && selected()->enabled);
     remember_->setEnabled(ready && selected() && selected()->enabled);
@@ -317,6 +321,15 @@ void WorkspacePage::renderSession() {
         current_->setText(tr("No network recognition session is available."));
         return;
     }
+    for (const auto &network : session_->environment().networks) {
+        QStringList sources;
+        for (const auto &factor : network.factors)
+            if (!sources.contains(factor.source))
+                sources.push_back(factor.source);
+        row(currentNetworks_, {network.nativeInterfaceId, describe(network), sources.join(", "),
+                               network.observedAt.toLocalTime().toString(Qt::ISODate)});
+    }
+    sizeGrid(currentNetworks_);
     const auto &selection = session_->selection();
     QString label;
     switch (selection.kind) {
@@ -349,6 +362,13 @@ void WorkspacePage::renderSession() {
     details();
 }
 void WorkspacePage::details() {
+    QByteArray previousNetwork;
+    int networkRow = networks_->currentRow();
+    if (networkRow >= 0 && networkRow < remembered_.size())
+        previousNetwork = remembered_[networkRow].digest();
+    QString previousLink;
+    if (links_->currentRow() >= 0)
+        previousLink = links_->item(links_->currentRow(), 0)->data(Qt::UserRole + 1).toString();
     networks_->setRowCount(0);
     links_->setRowCount(0);
     history_->setRowCount(0);
@@ -401,6 +421,12 @@ void WorkspacePage::details() {
     for (const auto &event : history.value())
         row(history_, {event.observedAt.toLocalTime().toString(Qt::ISODate), workspaceEventName(event.event),
                        QString::fromLatin1(event.environmentSignature.left(12)), event.reasons.join('\n')});
+    for (int i = 0; i < remembered_.size(); ++i)
+        if (remembered_[i].digest() == previousNetwork)
+            networks_->selectRow(i);
+    for (int i = 0; i < links_->rowCount(); ++i)
+        if (links_->item(i, 0)->data(Qt::UserRole + 1).toString() == previousLink)
+            links_->selectRow(i);
     sizeGrid(networks_);
     sizeGrid(links_);
     sizeGrid(history_);
