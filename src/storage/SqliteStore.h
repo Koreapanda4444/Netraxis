@@ -16,12 +16,9 @@ class SqliteStore final {
     Status checkThread() const;
     Status exec(const QString &sql);
     Status transaction(const std::function<Status()> &work);
-    QSqlDatabase &database() {
-        return database_;
-    }
-    QString path() const {
-        return path_;
-    }
+    Status savepoint(const std::function<Status()> &work);
+    QSqlDatabase &database() { return database_; }
+    QString path() const { return path_; }
 
   private:
     QSqlDatabase database_;

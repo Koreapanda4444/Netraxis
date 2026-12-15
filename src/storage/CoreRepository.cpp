@@ -103,19 +103,44 @@ Status CoreRepository::save(const NetworkWorkspace &v) {
     valid = store_.checkThread();
     if (!valid)
         return valid;
-    QSqlQuery q(store_.database());
-    q.prepare("INSERT INTO workspaces(id,name,created_at,description,enabled,policy,updated_at) "
-              "VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
-              "name=excluded.name,description=excluded.description,enabled=excluded.enabled,policy=excluded."
-              "policy,updated_at=excluded.updated_at");
-    q.addBindValue(id(v.id));
-    q.addBindValue(v.name);
-    q.addBindValue(v.createdAt.toUTC().toString(Qt::ISODateWithMs));
-    q.addBindValue(v.description.isNull() ? QString("") : v.description);
-    q.addBindValue(v.enabled ? 1 : 0);
-    q.addBindValue(int(v.policy));
-    q.addBindValue((v.updatedAt.isValid() ? v.updatedAt : v.createdAt).toUTC().toString(Qt::ISODateWithMs));
-    return q.exec() ? success() : Status::failure(storageError("Save workspace"));
+    return store_.savepoint([&]() -> Status {
+        auto records = workspaces();
+        if (!records)
+            return Status::failure(records.error());
+        bool exists = false;
+        auto key = [](const QString &name) {
+            return name.normalized(QString::NormalizationForm_KC).simplified().toCaseFolded();
+        };
+        for (const auto &record : records.value()) {
+            if (record.id == v.id) {
+                exists = true;
+                if (record.createdAt != v.createdAt)
+                    return Status::failure({ErrorCode::Conflict,
+                                            "A workspace creation time cannot be changed.", false,
+                                            "workspace_registry"});
+            } else if (key(record.name) == key(v.name))
+                return Status::failure({ErrorCode::Conflict, "A workspace with this name already exists.",
+                                        false, "workspace_registry"});
+        }
+        if (!exists && records.value().size() >= 256)
+            return Status::failure({ErrorCode::InvalidInput, "At most 256 workspaces can be registered.",
+                                    false, "workspace_registry"});
+        QSqlQuery q(store_.database());
+        q.prepare(
+            "INSERT INTO workspaces(id,name,created_at,description,enabled,policy,updated_at) "
+            "VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
+            "name=excluded.name,description=excluded.description,enabled=excluded.enabled,policy=excluded."
+            "policy,updated_at=excluded.updated_at");
+        q.addBindValue(id(v.id));
+        q.addBindValue(v.name);
+        q.addBindValue(v.createdAt.toUTC().toString(Qt::ISODateWithMs));
+        q.addBindValue(v.description.isNull() ? QString("") : v.description);
+        q.addBindValue(v.enabled ? 1 : 0);
+        q.addBindValue(int(v.policy));
+        q.addBindValue(
+            (v.updatedAt.isValid() ? v.updatedAt : v.createdAt).toUTC().toString(Qt::ISODateWithMs));
+        return q.exec() ? success() : Status::failure(storageError("Save workspace"));
+    });
 }
 Result<QVector<NetworkWorkspace>> CoreRepository::workspaces() {
     auto ready = store_.checkThread();
@@ -140,6 +165,77 @@ Result<QVector<NetworkWorkspace>> CoreRepository::workspaces() {
         result.push_back(v);
     }
     return Result<QVector<NetworkWorkspace>>::success(result);
+}
+Status CoreRepository::rememberNetwork(const QUuid &workspace, const NetworkFingerprint &fingerprint) {
+    auto valid = fingerprint.validate();
+    if (!valid)
+        return valid;
+    if (workspace.isNull())
+        return Status::failure(corrupt());
+    auto payload = QJsonDocument(fingerprint.toJson()).toJson(QJsonDocument::Compact);
+    if (payload.size() > 65536)
+        return Status::failure(corrupt());
+    return store_.savepoint([&]() -> Status {
+        auto saved = rememberedNetworks(workspace);
+        if (!saved)
+            return Status::failure(saved.error());
+        bool exists = false;
+        for (const auto &item : saved.value())
+            exists |= item.digest() == fingerprint.digest();
+        if (!exists && saved.value().size() >= 16)
+            return Status::failure(
+                {ErrorCode::InvalidInput,
+                 "A workspace can remember at most 16 networks. Remove an old network before adding another.",
+                 false, "workspace_registry"});
+        QSqlQuery q(store_.database());
+        q.prepare("INSERT INTO workspace_fingerprints(id,workspace_id,digest,observed_at,payload) "
+                  "VALUES(?,?,?,?,?) ON CONFLICT(workspace_id,digest) DO UPDATE SET "
+                  "observed_at=excluded.observed_at,payload=excluded.payload");
+        q.addBindValue(id(QUuid::createUuid()));
+        q.addBindValue(id(workspace));
+        q.addBindValue(QString::fromLatin1(fingerprint.digest()));
+        q.addBindValue(fingerprint.observedAt.toMSecsSinceEpoch());
+        q.addBindValue(QString::fromUtf8(payload));
+        return q.exec() ? success() : Status::failure(storageError("Remember workspace network"));
+    });
+}
+Result<QVector<NetworkFingerprint>> CoreRepository::rememberedNetworks(const QUuid &workspace) {
+    auto ready = store_.checkThread();
+    if (!ready)
+        return Result<QVector<NetworkFingerprint>>::failure(ready.error());
+    QSqlQuery q(store_.database());
+    q.prepare(
+        "SELECT digest,payload FROM workspace_fingerprints WHERE workspace_id=? ORDER BY observed_at,digest");
+    q.addBindValue(id(workspace));
+    if (!q.exec())
+        return Result<QVector<NetworkFingerprint>>::failure(
+            storageError("Read remembered workspace networks"));
+    QVector<NetworkFingerprint> result;
+    while (q.next()) {
+        auto payload = q.value(1).toByteArray();
+        if (payload.size() > 65536)
+            return Result<QVector<NetworkFingerprint>>::failure(corrupt());
+        auto doc = QJsonDocument::fromJson(payload);
+        if (!doc.isObject())
+            return Result<QVector<NetworkFingerprint>>::failure(corrupt());
+        auto value = NetworkFingerprint::fromJson(doc.object());
+        if (!value || value.value().digest() != q.value(0).toByteArray())
+            return Result<QVector<NetworkFingerprint>>::failure(corrupt());
+        result.push_back(value.value());
+    }
+    return Result<QVector<NetworkFingerprint>>::success(result);
+}
+Status CoreRepository::forgetNetwork(const QUuid &workspace, const QByteArray &digest) {
+    auto ready = store_.checkThread();
+    if (!ready)
+        return ready;
+    if (workspace.isNull() || digest.size() != 64 || QByteArray::fromHex(digest).toHex() != digest)
+        return Status::failure(corrupt());
+    QSqlQuery q(store_.database());
+    q.prepare("DELETE FROM workspace_fingerprints WHERE workspace_id=? AND digest=?");
+    q.addBindValue(id(workspace));
+    q.addBindValue(QString::fromLatin1(digest));
+    return q.exec() ? success() : Status::failure(storageError("Forget workspace network"));
 }
 Status CoreRepository::save(const Host &v, const QUuid &workspace) {
     auto valid = v.validate();

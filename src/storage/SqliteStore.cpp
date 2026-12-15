@@ -9,9 +9,7 @@ Error storageError(const QString &operation) {
     return {ErrorCode::Storage, operation + " failed. The stored data was not changed successfully.", true,
             "storage"};
 }
-SqliteStore::~SqliteStore() {
-    close();
-}
+SqliteStore::~SqliteStore() { close(); }
 Result<QString> SqliteStore::defaultPath() {
     auto dir = dataDirectory();
     return dir ? Result<QString>::success(dir.value() + "/netraxis.sqlite")
@@ -92,5 +90,30 @@ Status SqliteStore::transaction(const std::function<Status()> &work) {
     }
     database_.rollback();
     return Status::failure(storageError("Commit transaction"));
+}
+Status SqliteStore::savepoint(const std::function<Status()> &work) {
+    auto ready = checkThread();
+    if (!ready)
+        return ready;
+    auto key = "operation_" + QUuid::createUuid().toString(QUuid::Id128);
+    ready = exec("SAVEPOINT " + key);
+    if (!ready)
+        return ready;
+    try {
+        auto result = work();
+        if (result) {
+            auto committed = exec("RELEASE SAVEPOINT " + key);
+            if (committed)
+                return committed;
+            result = committed;
+        }
+        exec("ROLLBACK TO SAVEPOINT " + key);
+        exec("RELEASE SAVEPOINT " + key);
+        return result;
+    } catch (...) {
+        exec("ROLLBACK TO SAVEPOINT " + key);
+        exec("RELEASE SAVEPOINT " + key);
+        return Status::failure(storageError("Savepoint"));
+    }
 }
 } // namespace netraxis

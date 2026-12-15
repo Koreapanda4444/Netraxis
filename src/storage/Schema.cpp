@@ -60,6 +60,12 @@ Status Schema::migrate(SqliteStore &store) {
                  "(0,1))",
                  "ALTER TABLE workspaces ADD COLUMN policy INTEGER NOT NULL DEFAULT 1 CHECK(policy IN (0,1))",
                  "ALTER TABLE workspaces ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''"});
+        if (version < 4)
+            statements.append(
+                {"CREATE TABLE workspace_fingerprints(id TEXT PRIMARY KEY,workspace_id TEXT NOT NULL "
+                 "REFERENCES workspaces(id) ON DELETE CASCADE,digest TEXT NOT NULL,observed_at INTEGER NOT "
+                 "NULL,payload TEXT NOT NULL,UNIQUE(workspace_id,digest))",
+                 "CREATE INDEX workspace_fingerprint_owner ON workspace_fingerprints(workspace_id)"});
         for (const auto &sql : statements) {
             auto result = store.exec(sql);
             if (!result)
@@ -69,7 +75,8 @@ Status Schema::migrate(SqliteStore &store) {
     });
     if (!migrated)
         return migrated;
-    for (auto table : {"workspaces", "hosts", "interfaces", "routers", "devices", "observations"}) {
+    for (auto table : {"workspaces", "hosts", "interfaces", "routers", "devices", "observations",
+                       "workspace_fingerprints"}) {
         auto result = store.exec(QString("SELECT * FROM %1 LIMIT 0").arg(table));
         if (!result)
             return result;
