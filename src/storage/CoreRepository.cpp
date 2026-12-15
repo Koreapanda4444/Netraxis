@@ -276,15 +276,19 @@ Result<QVector<NetworkInterface>> CoreRepository::interfaces(const QUuid &host) 
 }
 Status CoreRepository::save(const RouterProfile &v) {
     auto valid = v.validate();
-    return valid ? put("routers", "workspace_id", v.id, v.workspaceId,
-                       {{"id", id(v.id)},
-                        {"workspace", id(v.workspaceId)},
-                        {"name", v.name},
-                        {"adapter", v.adapterId},
-                        {"credential_ref", v.credentialRef},
-                        {"endpoint", v.endpoint.toString()},
-                        {"plaintext_acknowledged", v.plaintextAcknowledged}})
-                 : valid;
+    if (!valid)
+        return valid;
+    return store_.savepoint([&]() -> Status {
+        auto saved = put("routers", "workspace_id", v.id, v.workspaceId,
+                         {{"id", id(v.id)},
+                          {"workspace", id(v.workspaceId)},
+                          {"name", v.name},
+                          {"adapter", v.adapterId},
+                          {"credential_ref", v.credentialRef},
+                          {"endpoint", v.endpoint.toString()},
+                          {"plaintext_acknowledged", v.plaintextAcknowledged}});
+        return saved ? bindRouter(v.workspaceId, v.id) : saved;
+    });
 }
 Result<QVector<RouterProfile>> CoreRepository::routers(const QUuid &workspace) {
     auto objects = rows("routers", "workspace_id", workspace);
@@ -310,14 +314,17 @@ Status CoreRepository::save(const LanDevice &v) {
     if (!valid)
         return valid;
     QJsonArray addresses;
-    for (const auto &a : v.addresses)
-        addresses.append(a.text());
-    return put("devices", "workspace_id", v.id, v.workspaceId,
-               {{"id", id(v.id)},
-                {"workspace", id(v.workspaceId)},
-                {"name", v.name},
-                {"hardware", QString::fromLatin1(v.hardwareAddress.toHex())},
-                {"addresses", addresses}});
+    for (const auto &address : v.addresses)
+        addresses.append(address.text());
+    return store_.savepoint([&]() -> Status {
+        auto saved = put("devices", "workspace_id", v.id, v.workspaceId,
+                         {{"id", id(v.id)},
+                          {"workspace", id(v.workspaceId)},
+                          {"name", v.name},
+                          {"hardware", QString::fromLatin1(v.hardwareAddress.toHex())},
+                          {"addresses", addresses}});
+        return saved ? bindDevice(v.workspaceId, v.id) : saved;
+    });
 }
 Result<QVector<LanDevice>> CoreRepository::devices(const QUuid &workspace) {
     auto objects = rows("devices", "workspace_id", workspace);
@@ -341,6 +348,79 @@ Result<QVector<LanDevice>> CoreRepository::devices(const QUuid &workspace) {
         result.push_back(v);
     }
     return Result<QVector<LanDevice>>::success(result);
+}
+Result<QVector<RouterProfile>> CoreRepository::registeredRouters() {
+    auto records = workspaces();
+    if (!records)
+        return Result<QVector<RouterProfile>>::failure(records.error());
+    QVector<RouterProfile> result;
+    for (const auto &workspace : records.value()) {
+        auto items = routers(workspace.id);
+        if (!items)
+            return Result<QVector<RouterProfile>>::failure(items.error());
+        result += items.value();
+    }
+    return Result<QVector<RouterProfile>>::success(result);
+}
+Result<QVector<LanDevice>> CoreRepository::registeredDevices() {
+    auto records = workspaces();
+    if (!records)
+        return Result<QVector<LanDevice>>::failure(records.error());
+    QVector<LanDevice> result;
+    for (const auto &workspace : records.value()) {
+        auto items = devices(workspace.id);
+        if (!items)
+            return Result<QVector<LanDevice>>::failure(items.error());
+        result += items.value();
+    }
+    return Result<QVector<LanDevice>>::success(result);
+}
+Status CoreRepository::bind(const QString &table, const QString &column, const QUuid &workspace,
+                            const QUuid &entity, bool linked) {
+    auto ready = store_.checkThread();
+    if (!ready)
+        return ready;
+    if (workspace.isNull() || entity.isNull())
+        return Status::failure(corrupt());
+    QSqlQuery q(store_.database());
+    q.prepare(
+        linked
+            ? QString("INSERT INTO %1(workspace_id,%2) VALUES(?,?) ON CONFLICT DO NOTHING").arg(table, column)
+            : QString("DELETE FROM %1 WHERE workspace_id=? AND %2=?").arg(table, column));
+    q.addBindValue(id(workspace));
+    q.addBindValue(id(entity));
+    return q.exec() ? success() : Status::failure(storageError("Update workspace profile relationship"));
+}
+Status CoreRepository::bindRouter(const QUuid &workspace, const QUuid &router, bool linked) {
+    return bind("workspace_router_links", "router_id", workspace, router, linked);
+}
+Status CoreRepository::bindDevice(const QUuid &workspace, const QUuid &device, bool linked) {
+    return bind("workspace_device_links", "device_id", workspace, device, linked);
+}
+Result<QVector<QUuid>> CoreRepository::links(const QString &table, const QString &column,
+                                             const QUuid &workspace) {
+    auto ready = store_.checkThread();
+    if (!ready)
+        return Result<QVector<QUuid>>::failure(ready.error());
+    QSqlQuery q(store_.database());
+    q.prepare(QString("SELECT %1 FROM %2 WHERE workspace_id=? ORDER BY %1").arg(column, table));
+    q.addBindValue(id(workspace));
+    if (!q.exec())
+        return Result<QVector<QUuid>>::failure(storageError("Read workspace profile relationships"));
+    QVector<QUuid> result;
+    while (q.next()) {
+        QUuid value(q.value(0).toString());
+        if (value.isNull())
+            return Result<QVector<QUuid>>::failure(corrupt());
+        result.push_back(value);
+    }
+    return Result<QVector<QUuid>>::success(result);
+}
+Result<QVector<QUuid>> CoreRepository::linkedRouters(const QUuid &workspace) {
+    return links("workspace_router_links", "router_id", workspace);
+}
+Result<QVector<QUuid>> CoreRepository::linkedDevices(const QUuid &workspace) {
+    return links("workspace_device_links", "device_id", workspace);
 }
 Status CoreRepository::remove(EntityKind kind, const QUuid &key) {
     const QStringList tables{"workspaces", "hosts", "interfaces", "routers", "devices"};

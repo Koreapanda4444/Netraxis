@@ -21,6 +21,12 @@ class CoreRepository final {
     Result<QVector<RouterProfile>> routers(const QUuid &workspace);
     Status save(const LanDevice &value);
     Result<QVector<LanDevice>> devices(const QUuid &workspace);
+    Result<QVector<RouterProfile>> registeredRouters();
+    Result<QVector<LanDevice>> registeredDevices();
+    Status bindRouter(const QUuid &workspace, const QUuid &router, bool linked = true);
+    Status bindDevice(const QUuid &workspace, const QUuid &device, bool linked = true);
+    Result<QVector<QUuid>> linkedRouters(const QUuid &workspace);
+    Result<QVector<QUuid>> linkedDevices(const QUuid &workspace);
     Status remove(EntityKind kind, const QUuid &id);
     Status append(const Observation<NetworkInterface> &value);
     Status transaction(const std::function<Status()> &work) { return store_.transaction(work); }
@@ -29,6 +35,9 @@ class CoreRepository final {
     Status put(const QString &table, const QString &parentColumn, const QUuid &id, const QUuid &parent,
                const QJsonObject &payload);
     Result<QVector<QJsonObject>> rows(const QString &table, const QString &parentColumn, const QUuid &parent);
+    Status bind(const QString &table, const QString &column, const QUuid &workspace, const QUuid &entity,
+                bool linked);
+    Result<QVector<QUuid>> links(const QString &table, const QString &column, const QUuid &workspace);
     SqliteStore &store_;
 };
 } // namespace netraxis

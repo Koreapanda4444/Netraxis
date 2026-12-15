@@ -66,6 +66,17 @@ Status Schema::migrate(SqliteStore &store) {
                  "REFERENCES workspaces(id) ON DELETE CASCADE,digest TEXT NOT NULL,observed_at INTEGER NOT "
                  "NULL,payload TEXT NOT NULL,UNIQUE(workspace_id,digest))",
                  "CREATE INDEX workspace_fingerprint_owner ON workspace_fingerprints(workspace_id)"});
+        if (version < 5)
+            statements.append({"CREATE TABLE workspace_router_links(workspace_id TEXT NOT NULL REFERENCES "
+                               "workspaces(id) ON DELETE CASCADE,router_id TEXT NOT NULL REFERENCES "
+                               "routers(id) ON DELETE CASCADE,PRIMARY KEY(workspace_id,router_id))",
+                               "CREATE INDEX workspace_router_reference ON workspace_router_links(router_id)",
+                               "CREATE TABLE workspace_device_links(workspace_id TEXT NOT NULL REFERENCES "
+                               "workspaces(id) ON DELETE CASCADE,device_id TEXT NOT NULL REFERENCES "
+                               "devices(id) ON DELETE CASCADE,PRIMARY KEY(workspace_id,device_id))",
+                               "CREATE INDEX workspace_device_reference ON workspace_device_links(device_id)",
+                               "INSERT INTO workspace_router_links SELECT workspace_id,id FROM routers",
+                               "INSERT INTO workspace_device_links SELECT workspace_id,id FROM devices"});
         for (const auto &sql : statements) {
             auto result = store.exec(sql);
             if (!result)
