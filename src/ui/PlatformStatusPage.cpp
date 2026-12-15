@@ -129,6 +129,8 @@ PlatformStatusPage::PlatformStatusPage(TaskManager &tasks, int timeoutMs, QWidge
     connect(&events_, &SystemNetworkEvents::changed, this, [this](const SystemNetworkEvent &event) {
         if (!event.refreshRequired)
             return;
+        emit observationsInvalidated(
+            tr("The system reported a network change. Recognition is suspended until collection completes."));
         if (refreshing_)
             refreshPending_ = true;
         else
@@ -149,6 +151,7 @@ PlatformStatusPage::PlatformStatusPage(TaskManager &tasks, int timeoutMs, QWidge
     connect(coordinator_, &PlatformCoordinator::snapshotReady, this, &PlatformStatusPage::display);
     connect(coordinator_, &PlatformCoordinator::failed, this, [this](const Error &error) {
         refreshFailed_ = true;
+        emit observationsInvalidated(error.message);
         status_->setError(error);
         for (int row = 0; row < capabilities_->rowCount(); ++row) {
             auto *state = capabilities_->item(row, 2);
@@ -159,7 +162,12 @@ PlatformStatusPage::PlatformStatusPage(TaskManager &tasks, int timeoutMs, QWidge
         freshness();
     });
     freshnessTimer_.setInterval(1000);
-    connect(&freshnessTimer_, &QTimer::timeout, this, &PlatformStatusPage::freshness);
+    connect(&freshnessTimer_, &QTimer::timeout, this, [this] {
+        freshness();
+        if (!refreshing_ &&
+            (!snapshot_ || snapshot_->completedAt.msecsTo(QDateTime::currentDateTimeUtc()) >= 5000))
+            refresh();
+    });
     freshnessTimer_.start();
     freshness();
     QTimer::singleShot(0, this, [this] { refresh(); });
@@ -217,6 +225,7 @@ void PlatformStatusPage::capabilities(CapabilityReport report) {
 void PlatformStatusPage::display(const PlatformSnapshot &snapshot) {
     snapshot_ = snapshot;
     refreshFailed_ = false;
+    emit snapshotAvailable(snapshot);
     auto report = snapshot.capabilities;
     for (auto &feature : report.features) {
         if (feature.feature == PlatformFeature::Interfaces ||

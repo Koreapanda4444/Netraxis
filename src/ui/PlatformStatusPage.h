@@ -16,6 +16,10 @@ class PlatformStatusPage final : public QWidget {
     ~PlatformStatusPage() override;
     void setTimeout(int timeoutMs);
 
+  signals:
+    void snapshotAvailable(netraxis::PlatformSnapshot snapshot);
+    void observationsInvalidated(QString reason);
+
   private:
     void refresh();
     void display(const PlatformSnapshot &snapshot);
