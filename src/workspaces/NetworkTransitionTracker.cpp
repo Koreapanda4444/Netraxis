@@ -40,6 +40,12 @@ void NetworkTransitionTracker::observe(const PlatformSnapshot &snapshot) {
     if (!networks) {
         next.state = EnvironmentState::Unavailable;
         next.reason = networks.error().message;
+    } else if (networks.value().isEmpty() &&
+               (snapshot.interfaces.state.verification != Verification::Healthy ||
+                snapshot.routes.state.verification != Verification::Healthy)) {
+        next.state = EnvironmentState::Unavailable;
+        next.reason =
+            "Interface or default-route observations are partial; the connection state cannot be confirmed.";
     } else if (networks.value().isEmpty()) {
         next.state = EnvironmentState::Disconnected;
         next.reason = "No running physical interface with an observed default gateway was found.";
