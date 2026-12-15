@@ -131,7 +131,7 @@ Result<QVector<NetworkWorkspace>> CoreRepository::workspaces() {
                            QDateTime::fromString(q.value(2).toString(), Qt::ISODateWithMs)};
         v.description = q.value(3).toString();
         v.enabled = q.value(4).toInt() != 0;
-        v.policy = static_cast<WorkspacePolicy>(q.value(5).toInt(-1));
+        v.policy = static_cast<WorkspacePolicy>(q.value(5).toInt());
         v.updatedAt = QDateTime::fromString(q.value(6).toString(), Qt::ISODateWithMs);
         if (q.value(6).toString().isEmpty())
             v.updatedAt = v.createdAt;
