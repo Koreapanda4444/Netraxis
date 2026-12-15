@@ -53,6 +53,13 @@ Status Schema::migrate(SqliteStore &store) {
             statements.append({"CREATE TABLE observations(id TEXT PRIMARY KEY,subject_id TEXT NOT "
                                "NULL,observed_at INTEGER NOT NULL,payload TEXT NOT NULL)",
                                "CREATE INDEX observation_age ON observations(observed_at,id)"});
+        if (version < 3)
+            statements.append(
+                {"ALTER TABLE workspaces ADD COLUMN description TEXT NOT NULL DEFAULT ''",
+                 "ALTER TABLE workspaces ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN "
+                 "(0,1))",
+                 "ALTER TABLE workspaces ADD COLUMN policy INTEGER NOT NULL DEFAULT 1 CHECK(policy IN (0,1))",
+                 "ALTER TABLE workspaces ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''"});
         for (const auto &sql : statements) {
             auto result = store.exec(sql);
             if (!result)

@@ -7,7 +7,14 @@ Status invalid() {
 }
 } // namespace
 Status NetworkWorkspace::validate() const {
-    return !id.isNull() && validName(name) && createdAt.isValid() ? success() : invalid();
+    if (id.isNull() || !validName(name) || !createdAt.isValid() || description.size() > 2048 ||
+        int(policy) < 0 || int(policy) > int(WorkspacePolicy::RecognizeWhenConfident) ||
+        (updatedAt.isValid() && updatedAt < createdAt))
+        return invalid();
+    for (auto c : description)
+        if (c.isNull() || (c.category() == QChar::Other_Control && c != '\n' && c != '\t'))
+            return invalid();
+    return success();
 }
 Status Host::validate() const {
     return !id.isNull() && validName(name) && !nativeId.isEmpty() && nativeId.size() <= 1024 &&

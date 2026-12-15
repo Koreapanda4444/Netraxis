@@ -4,9 +4,7 @@
 #include <QSqlQuery>
 namespace netraxis {
 namespace {
-QString id(const QUuid &v) {
-    return v.toString(QUuid::WithoutBraces);
-}
+QString id(const QUuid &v) { return v.toString(QUuid::WithoutBraces); }
 Error corrupt() {
     return {ErrorCode::CorruptData, "A stored network record is invalid.", false, "repository"};
 }
@@ -106,11 +104,17 @@ Status CoreRepository::save(const NetworkWorkspace &v) {
     if (!valid)
         return valid;
     QSqlQuery q(store_.database());
-    q.prepare("INSERT INTO workspaces VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET "
-              "name=excluded.name,created_at=excluded.created_at");
+    q.prepare("INSERT INTO workspaces(id,name,created_at,description,enabled,policy,updated_at) "
+              "VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
+              "name=excluded.name,description=excluded.description,enabled=excluded.enabled,policy=excluded."
+              "policy,updated_at=excluded.updated_at");
     q.addBindValue(id(v.id));
     q.addBindValue(v.name);
     q.addBindValue(v.createdAt.toUTC().toString(Qt::ISODateWithMs));
+    q.addBindValue(v.description.isNull() ? QString("") : v.description);
+    q.addBindValue(v.enabled ? 1 : 0);
+    q.addBindValue(int(v.policy));
+    q.addBindValue((v.updatedAt.isValid() ? v.updatedAt : v.createdAt).toUTC().toString(Qt::ISODateWithMs));
     return q.exec() ? success() : Status::failure(storageError("Save workspace"));
 }
 Result<QVector<NetworkWorkspace>> CoreRepository::workspaces() {
@@ -118,13 +122,20 @@ Result<QVector<NetworkWorkspace>> CoreRepository::workspaces() {
     if (!ready)
         return Result<QVector<NetworkWorkspace>>::failure(ready.error());
     QSqlQuery q(store_.database());
-    if (!q.exec("SELECT id,name,created_at FROM workspaces ORDER BY name,id"))
+    if (!q.exec("SELECT id,name,created_at,description,enabled,policy,updated_at FROM workspaces ORDER BY "
+                "name,id"))
         return Result<QVector<NetworkWorkspace>>::failure(storageError("Read workspaces"));
     QVector<NetworkWorkspace> result;
     while (q.next()) {
         NetworkWorkspace v{QUuid(q.value(0).toString()), q.value(1).toString(),
                            QDateTime::fromString(q.value(2).toString(), Qt::ISODateWithMs)};
-        if (!v.validate())
+        v.description = q.value(3).toString();
+        v.enabled = q.value(4).toInt() != 0;
+        v.policy = static_cast<WorkspacePolicy>(q.value(5).toInt(-1));
+        v.updatedAt = QDateTime::fromString(q.value(6).toString(), Qt::ISODateWithMs);
+        if (q.value(6).toString().isEmpty())
+            v.updatedAt = v.createdAt;
+        if (!v.validate() || !v.updatedAt.isValid())
             return Result<QVector<NetworkWorkspace>>::failure(corrupt());
         result.push_back(v);
     }

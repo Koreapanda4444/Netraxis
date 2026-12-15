@@ -7,10 +7,15 @@
 namespace netraxis {
 enum class InterfaceKind { Unknown, Ethernet, Wireless, Loopback, Tunnel, Virtual };
 enum class AddressOrigin { Unknown, Static, Dhcp, Slaac };
+enum class WorkspacePolicy { ManualOnly, RecognizeWhenConfident };
 struct NetworkWorkspace {
     QUuid id;
     QString name;
     QDateTime createdAt;
+    QString description;
+    bool enabled = true;
+    WorkspacePolicy policy = WorkspacePolicy::RecognizeWhenConfident;
+    QDateTime updatedAt;
     Status validate() const;
 };
 struct Host {
