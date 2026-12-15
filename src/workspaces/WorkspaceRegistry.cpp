@@ -14,9 +14,9 @@ Result<QVector<WorkspaceProfile>> WorkspaceRegistry::profiles() {
     return Result<QVector<WorkspaceProfile>>::success(result);
 }
 Result<NetworkWorkspace> WorkspaceRegistry::create(const QString &name, const QString &description,
-                                                   WorkspacePolicy policy) {
+                                                   WorkspacePolicy policy, bool enabled) {
     auto now = QDateTime::currentDateTimeUtc();
-    NetworkWorkspace value{QUuid::createUuid(), name.trimmed(), now, description, true, policy, now};
+    NetworkWorkspace value{QUuid::createUuid(), name.trimmed(), now, description, enabled, policy, now};
     auto saved = repository_.save(value);
     return saved ? Result<NetworkWorkspace>::success(value)
                  : Result<NetworkWorkspace>::failure(saved.error());

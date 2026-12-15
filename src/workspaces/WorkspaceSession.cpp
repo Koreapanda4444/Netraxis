@@ -143,6 +143,20 @@ void WorkspaceSession::recordSelection() {
         (selection_.kind == WorkspaceMatchKind::Recognized || selection_.kind == WorkspaceMatchKind::Manual))
         next = WorkspaceContext{selection_.workspaceId, environment().signature, environment().generation,
                                 selection_.kind == WorkspaceMatchKind::Manual};
+    if (recordedContext_) {
+        auto records = repository_->workspaces();
+        if (!records) {
+            persistenceError_ = records.error().message;
+            return;
+        }
+        bool exists = false;
+        for (const auto &workspace : records.value())
+            exists |= workspace.id == recordedContext_->workspaceId;
+        if (!exists) {
+            recordedContext_.reset();
+            recordedNetworks_.clear();
+        }
+    }
     bool end = recordedContext_ && (!next || recordedContext_->workspaceId != next->workspaceId ||
                                     recordedContext_->environmentSignature != next->environmentSignature);
     bool start = next && (!recordedContext_ || end || next->manual != recordedContext_->manual);

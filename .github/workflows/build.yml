@@ -46,6 +46,8 @@ jobs:
               for section in ('routes', 'dns', 'traffic'):
                   if inventory['sections'][section]['status'] not in ('observed', 'partial'):
                       raise SystemExit(f'Native {section} collection failed: {inventory["sections"][section]}')
+              if inventory['networkRecognition']['status'] != 'observed':
+                  raise SystemExit(f'Network recognition collection failed: {inventory["networkRecognition"]}')
               if len(inventory['capabilities']) != 19:
                   raise SystemExit('The platform capability report is incomplete')
               print(json.dumps(inventory, indent=2))

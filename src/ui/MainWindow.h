@@ -7,6 +7,7 @@ class QStackedWidget;
 namespace netraxis {
 class CoreRepository;
 class WorkspacePage;
+class WorkspaceSession;
 class StorageControls;
 class MainWindow final : public QMainWindow {
     Q_OBJECT
@@ -30,6 +31,7 @@ class MainWindow final : public QMainWindow {
     SettingsStore &store_;
     RuntimeSettings &settings_;
     StorageControls *storage_ = nullptr;
+    WorkspaceSession *workspaceSession_ = nullptr;
     WorkspacePage *workspaces_ = nullptr;
     QLabel *diagnosticResult_ = nullptr;
     quint64 diagnosticTask_ = 0;

@@ -8,6 +8,7 @@
 #include "storage/CoreRepository.h"
 #include "storage/Schema.h"
 #include "ui/MainWindow.h"
+#include "workspaces/NetworkFingerprintBuilder.h"
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QJsonDocument>
@@ -38,6 +39,18 @@ int main(int argc, char **argv) {
         netraxis::TaskContext context(std::make_shared<std::atomic_bool>(false), QDeadlineTimer(10000));
         auto snapshot = netraxis::readPlatformSnapshot(*backend.value(), context);
         auto report = netraxis::platformReport(snapshot);
+        auto fingerprints = netraxis::NetworkFingerprintBuilder::build(snapshot);
+        QJsonObject recognition{{"status", fingerprints ? "observed" : "unavailable"},
+                                {"automaticNetworkChanges", false}};
+        if (fingerprints) {
+            recognition.insert("connections", int(fingerprints.value().size()));
+            int factors = 0;
+            for (const auto &network : fingerprints.value())
+                factors += network.factors.size();
+            recognition.insert("signals", factors);
+        } else
+            recognition.insert("error", fingerprints.error().message);
+        report.insert("networkRecognition", recognition);
         netraxis::SystemNetworkEvents events;
         events.start();
         auto state = events.state();

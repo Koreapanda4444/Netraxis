@@ -30,9 +30,16 @@ MainWindow::MainWindow(TaskManager &tasks, SettingsStore &store, RuntimeSettings
     nav->setObjectName("navigation");
     nav->addItems({tr("Overview"), tr("Workspaces"), tr("Devices"), tr("Diagnostics"), tr("Settings")});
     nav->setMinimumWidth(140);
+    workspaceSession_ = new WorkspaceSession(this);
     auto *pages = new QStackedWidget(split);
     pages->addWidget(overview());
     workspaces_ = new WorkspacePage;
+    workspaces_->setSession(workspaceSession_);
+    connect(workspaces_, &WorkspacePage::refreshRequested, this, [this] {
+        auto *page = findChild<PlatformStatusPage *>();
+        if (page)
+            page->refresh();
+    });
     pages->addWidget(workspaces_);
     for (auto text : {tr("Device collection has not run.")}) {
         auto *page = new QWidget;
@@ -75,6 +82,9 @@ QWidget *MainWindow::overview() {
     layout->addRow(tr("Architecture"), new QLabel(system.architecture));
     auto *platform = new PlatformStatusPage(tasks_, settings_.timeoutMs, page);
     layout->addRow(platform);
+    connect(platform, &PlatformStatusPage::snapshotAvailable, workspaceSession_, &WorkspaceSession::observe);
+    connect(platform, &PlatformStatusPage::observationsInvalidated, workspaceSession_,
+            &WorkspaceSession::invalidate);
     connect(this, &MainWindow::settingsChanged, platform,
             [this, platform] { platform->setTimeout(settings_.timeoutMs); });
     auto *scroll = new QScrollArea;
@@ -176,6 +186,7 @@ QWidget *MainWindow::settingsPage() {
     storage_ = new StorageControls(tasks_, settings_, page);
     form->addRow(storage_);
     connect(storage_, &StorageControls::busyChanged, workspaces_, &QWidget::setDisabled);
+    connect(storage_, &StorageControls::busyChanged, workspaceSession_, &WorkspaceSession::setPaused);
     connect(storage_, &StorageControls::dataChanged, workspaces_, &WorkspacePage::reload);
     connect(storage_, &StorageControls::dataDeleted, this, &MainWindow::dataDeleted);
     auto *scroll = new QScrollArea;
@@ -183,10 +194,9 @@ QWidget *MainWindow::settingsPage() {
     scroll->setWidget(page);
     return scroll;
 }
-void MainWindow::setDatabasePath(const QString &path) {
-    storage_->setDatabasePath(path);
-}
+void MainWindow::setDatabasePath(const QString &path) { storage_->setDatabasePath(path); }
 void MainWindow::setRepository(CoreRepository *repository) {
+    workspaceSession_->setRepository(repository);
     workspaces_->setRepository(repository);
 }
 void MainWindow::showError(const Error &error) {

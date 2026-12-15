@@ -15,13 +15,13 @@ class PlatformStatusPage final : public QWidget {
                        std::shared_ptr<INetworkPlatform> platform = {});
     ~PlatformStatusPage() override;
     void setTimeout(int timeoutMs);
+    void refresh();
 
   signals:
     void snapshotAvailable(netraxis::PlatformSnapshot snapshot);
     void observationsInvalidated(QString reason);
 
   private:
-    void refresh();
     void display(const PlatformSnapshot &snapshot);
     void capabilities(CapabilityReport report);
     void freshness();

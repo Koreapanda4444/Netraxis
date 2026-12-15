@@ -20,7 +20,10 @@ Set `CMAKE_PREFIX_PATH` to your Qt installation if needed. Run `build/release/ne
 - Observe Windows IP Helper/WLAN/Firewall, Linux rtnetlink/nl80211/nftables and macOS SystemConfiguration/CoreWLAN/libproc data with source and permission details.
 - Refresh after native network changes; derive traffic rates from monotonic counter samples and mark counter resets.
 - Distinguish unavailable, partial, unverified and stale observations. Local interface state does not verify internet or remote service reachability.
-- Save and manage workspaces with validated network records in SQLite.
+- Create, edit, disable and delete workspaces with descriptions and automatic or manual recognition policies. Duplicate names are checked after Unicode normalization and case folding.
+- Remember observed networks using SSID/BSSID, gateway MAC/IP, DHCP server and subnet evidence. Inspect match scores and reasons; weak, conflicting or overlapping matches require an explicit choice.
+- Suspend workspace selection during network changes and expire stale observations. Manual choices are bound to the observed connection and never approve network configuration changes.
+- Register router/device profiles, link them to multiple workspaces and inspect connection/selection history. Forgetting a network removes its recognition profile; history follows the observation retention policy.
 - Retain observation history by age and storage budget while preserving saved profiles. Run cleanup manually or every 15 minutes.
 - Delete saved network data and migration backups after an explicit confirmation.
 - Configure task concurrency, operation timeouts, retention and event log level; check application storage from Diagnostics.
@@ -44,6 +47,8 @@ Wi-Fi identifiers may be redacted by OS privacy policy. An unavailable associati
 Settings, the SQLite database and bounded event logs use Qt's per-user application data directory. Logs accept fixed event identifiers and error codes, not arbitrary user content. Device records store credential references rather than passwords or tokens. The macOS provider uses non-synchronizing, device-bound Keychain entries available while unlocked; it fails without prompting if access is blocked. Secret byte owners are move-only and wipe their buffers on destruction. No plaintext credential fallback is used.
 
 SQLite uses WAL, foreign keys, schema validation and private migration backups. Cleanup uses secure deletion, WAL truncation and compaction. It cannot guarantee erasure from physical media or independent system backups. The storage budget applies to observation records; saved profiles are preserved.
+
+Workspace recognition uses only fresh running physical interfaces with observed default gateways. VPN, loopback and virtual interfaces are excluded; simultaneous physical connections can require a manual choice. Scores are deterministic heuristics, not authentication or probabilities. Missing OS data remains unavailable and can prevent automatic recognition. Only a confirmed workspace receives association history; stale or ambiguous observations are not silently assigned.
 
 Backend operations are serialized per coordinator. Cancellation and deadlines are cooperative: synchronous native calls run outside the UI thread and cannot be forcibly interrupted.
 
