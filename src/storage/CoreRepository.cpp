@@ -447,7 +447,7 @@ Status CoreRepository::append(const Observation<NetworkInterface> &v) {
     if (!valid)
         return valid;
     QSqlQuery q(store_.database());
-    q.prepare("INSERT INTO observations VALUES(?,?,?,?)");
+    q.prepare("INSERT INTO observations(id,subject_id,observed_at,payload) VALUES(?,?,?,?)");
     q.addBindValue(id(v.evidence.id));
     q.addBindValue(id(v.value.id));
     q.addBindValue(v.evidence.observedAt.toMSecsSinceEpoch());
@@ -455,5 +455,54 @@ Status CoreRepository::append(const Observation<NetworkInterface> &v) {
         QJsonDocument(QJsonObject{{"value", encode(v.value)}, {"evidence", v.evidence.toJson()}})
             .toJson(QJsonDocument::Compact)));
     return q.exec() ? success() : Status::failure(storageError("Save observation"));
+}
+Status CoreRepository::append(const WorkspaceObservation &value) {
+    auto valid = value.validate();
+    if (!valid)
+        return valid;
+    valid = store_.checkThread();
+    if (!valid)
+        return valid;
+    auto payload = QJsonDocument(value.toJson()).toJson(QJsonDocument::Compact);
+    if (payload.size() > 1048576)
+        return Status::failure(corrupt());
+    QSqlQuery q(store_.database());
+    q.prepare("INSERT INTO observations(id,subject_id,observed_at,payload,workspace_id) VALUES(?,?,?,?,?)");
+    q.addBindValue(id(value.id));
+    q.addBindValue(id(value.workspaceId));
+    q.addBindValue(value.observedAt.toMSecsSinceEpoch());
+    q.addBindValue(QString::fromUtf8(payload));
+    q.addBindValue(id(value.workspaceId));
+    return q.exec() ? success() : Status::failure(storageError("Record workspace observation"));
+}
+Result<QVector<WorkspaceObservation>> CoreRepository::workspaceHistory(const QUuid &workspace, int limit) {
+    auto ready = store_.checkThread();
+    if (!ready)
+        return Result<QVector<WorkspaceObservation>>::failure(ready.error());
+    if (workspace.isNull() || limit < 1 || limit > 1000)
+        return Result<QVector<WorkspaceObservation>>::failure(corrupt());
+    QSqlQuery q(store_.database());
+    q.prepare("SELECT id,observed_at,payload FROM observations WHERE workspace_id=? ORDER BY observed_at "
+              "DESC,id DESC LIMIT ?");
+    q.addBindValue(id(workspace));
+    q.addBindValue(limit);
+    if (!q.exec())
+        return Result<QVector<WorkspaceObservation>>::failure(storageError("Read workspace history"));
+    QVector<WorkspaceObservation> result;
+    while (q.next()) {
+        auto bytes = q.value(2).toByteArray();
+        if (bytes.size() > 1048576)
+            return Result<QVector<WorkspaceObservation>>::failure(corrupt());
+        auto doc = QJsonDocument::fromJson(bytes);
+        if (!doc.isObject())
+            return Result<QVector<WorkspaceObservation>>::failure(corrupt());
+        auto value = WorkspaceObservation::fromJson(doc.object());
+        if (!value || value.value().workspaceId != workspace ||
+            value.value().id != QUuid(q.value(0).toString()) ||
+            value.value().observedAt.toMSecsSinceEpoch() != q.value(1).toLongLong())
+            return Result<QVector<WorkspaceObservation>>::failure(corrupt());
+        result.push_back(value.value());
+    }
+    return Result<QVector<WorkspaceObservation>>::success(result);
 }
 } // namespace netraxis

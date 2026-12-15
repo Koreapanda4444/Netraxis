@@ -5,10 +5,17 @@ WorkspaceSession::WorkspaceSession(QObject *parent) : QObject(parent), tracker_(
 }
 void WorkspaceSession::setRepository(CoreRepository *repository) {
     repository_ = repository;
+    recordedContext_.reset();
+    recordedNetworks_.clear();
+    persistenceError_.clear();
     reload();
 }
 void WorkspaceSession::setPaused(bool paused) {
     paused_ = paused;
+    if (paused) {
+        recordedContext_.reset();
+        recordedNetworks_.clear();
+    }
     reload();
 }
 void WorkspaceSession::reload() {
@@ -42,6 +49,7 @@ void WorkspaceSession::reload() {
         manualWorkspace_ = {};
         manualGeneration_ = 0;
     }
+    recordSelection();
     emit selectionChanged();
 }
 Status WorkspaceSession::select(const QUuid &workspace, quint64 generation, bool confirmed) {
@@ -124,5 +132,55 @@ Result<WorkspaceContext> WorkspaceSession::currentContext() const {
     return Result<WorkspaceContext>::success({selection_.workspaceId, environment().signature,
                                               environment().generation,
                                               selection_.kind == WorkspaceMatchKind::Manual});
+}
+void WorkspaceSession::recordSelection() {
+    if (!repository_ || paused_ ||
+        (environment().state != EnvironmentState::Ready &&
+         environment().state != EnvironmentState::Disconnected))
+        return;
+    std::optional<WorkspaceContext> next;
+    if (environment().fresh() && !selection_.workspaceId.isNull() &&
+        (selection_.kind == WorkspaceMatchKind::Recognized || selection_.kind == WorkspaceMatchKind::Manual))
+        next = WorkspaceContext{selection_.workspaceId, environment().signature, environment().generation,
+                                selection_.kind == WorkspaceMatchKind::Manual};
+    bool end = recordedContext_ && (!next || recordedContext_->workspaceId != next->workspaceId ||
+                                    recordedContext_->environmentSignature != next->environmentSignature);
+    bool start = next && (!recordedContext_ || end || next->manual != recordedContext_->manual);
+    if (!end && !start)
+        return;
+    QVector<WorkspaceObservation> events;
+    auto now = QDateTime::currentDateTimeUtc();
+    if (end)
+        events.push_back({QUuid::createUuid(),
+                          recordedContext_->workspaceId,
+                          environment().state == EnvironmentState::Disconnected ? WorkspaceEvent::Disconnected
+                                                                                : WorkspaceEvent::Left,
+                          now,
+                          recordedContext_->environmentSignature,
+                          recordedNetworks_,
+                          {"The observed network or workspace association changed."}});
+    if (start)
+        events.push_back({QUuid::createUuid(),
+                          next->workspaceId,
+                          next->manual ? WorkspaceEvent::Selected : WorkspaceEvent::Recognized,
+                          now,
+                          next->environmentSignature,
+                          environment().networks,
+                          {selection_.reason}});
+    auto saved = repository_->transaction([&]() -> Status {
+        for (const auto &event : events) {
+            auto result = repository_->append(event);
+            if (!result)
+                return result;
+        }
+        return success();
+    });
+    if (!saved) {
+        persistenceError_ = saved.error().message;
+        return;
+    }
+    persistenceError_.clear();
+    recordedContext_ = next;
+    recordedNetworks_ = next ? environment().networks : QVector<NetworkFingerprint>{};
 }
 } // namespace netraxis

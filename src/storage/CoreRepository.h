@@ -3,6 +3,7 @@
 #include "domain/DeviceModels.h"
 #include "domain/Evidence.h"
 #include "domain/WorkspaceFingerprint.h"
+#include "domain/WorkspaceObservation.h"
 namespace netraxis {
 enum class EntityKind { Workspace, Host, Interface, Router, Device };
 class CoreRepository final {
@@ -28,6 +29,8 @@ class CoreRepository final {
     Result<QVector<QUuid>> linkedRouters(const QUuid &workspace);
     Result<QVector<QUuid>> linkedDevices(const QUuid &workspace);
     Status remove(EntityKind kind, const QUuid &id);
+    Status append(const WorkspaceObservation &value);
+    Result<QVector<WorkspaceObservation>> workspaceHistory(const QUuid &workspace, int limit = 100);
     Status append(const Observation<NetworkInterface> &value);
     Status transaction(const std::function<Status()> &work) { return store_.transaction(work); }
 

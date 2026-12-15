@@ -77,6 +77,11 @@ Status Schema::migrate(SqliteStore &store) {
                                "CREATE INDEX workspace_device_reference ON workspace_device_links(device_id)",
                                "INSERT INTO workspace_router_links SELECT workspace_id,id FROM routers",
                                "INSERT INTO workspace_device_links SELECT workspace_id,id FROM devices"});
+        if (version < 6)
+            statements.append(
+                {"ALTER TABLE observations ADD COLUMN workspace_id TEXT REFERENCES workspaces(id) ON DELETE "
+                 "CASCADE",
+                 "CREATE INDEX workspace_observation_age ON observations(workspace_id,observed_at,id)"});
         for (const auto &sql : statements) {
             auto result = store.exec(sql);
             if (!result)
