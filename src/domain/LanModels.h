@@ -1,0 +1,31 @@
+#pragma once
+#include "Evidence.h"
+namespace netraxis {
+enum class DevicePresence { Unknown, Observed, Reachable, NoReply };
+enum class DeviceEvidenceKind { Neighbor, LocalDhcp, RouterDhcp, LocalInterface, EchoReply };
+struct LanAddressFact {
+    std::optional<IpAddress> address;
+    DeviceEvidenceKind kind = DeviceEvidenceKind::Neighbor;
+    QString nativeState;
+    Evidence evidence;
+    Status validate() const;
+    QJsonObject toJson() const;
+    static Result<LanAddressFact> fromJson(const QJsonObject &object);
+};
+struct LanDeviceObservation {
+    QUuid deviceId, workspaceId, interfaceId;
+    QString nativeInterfaceId, identityKey;
+    QByteArray hardwareAddress;
+    QVector<LanAddressFact> addresses;
+    DevicePresence presence = DevicePresence::Unknown;
+    QDateTime observedAt;
+    bool localHost = false, identityConflict = false;
+    QStringList notes;
+    Status validate() const;
+    QJsonObject toJson() const;
+    static Result<LanDeviceObservation> fromJson(const QJsonObject &object);
+};
+bool usableHardwareAddress(const QByteArray &value);
+QString unscopedAddress(const IpAddress &address);
+QString devicePresenceName(DevicePresence presence);
+} // namespace netraxis
