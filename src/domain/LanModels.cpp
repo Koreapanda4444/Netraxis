@@ -27,6 +27,20 @@ QString devicePresenceName(DevicePresence presence) {
     }
     return "Unknown";
 }
+DevicePresence currentDevicePresence(const LanDeviceObservation &device, const QDateTime &now) {
+    const auto age = device.observedAt.msecsTo(now);
+    if (device.identityConflict || !device.observedAt.isValid() || !now.isValid() || age < 0 || age >= 30000)
+        return DevicePresence::Unknown;
+    if (device.presence != DevicePresence::Reachable)
+        return device.presence;
+    for (const auto &fact : device.addresses)
+        if (!fact.evidence.errorCode && fact.evidence.freshness(now) == Freshness::Fresh &&
+            (fact.kind == DeviceEvidenceKind::EchoReply ||
+             (fact.kind == DeviceEvidenceKind::Neighbor &&
+              fact.nativeState.compare("reachable", Qt::CaseInsensitive) == 0)))
+            return DevicePresence::Reachable;
+    return DevicePresence::Observed;
+}
 Status LanAddressFact::validate() const {
     if (!address || address->native().isNull() || address->native().isMulticast() ||
         address->native().isLoopback() || int(kind) < 0 || int(kind) > int(DeviceEvidenceKind::EchoReply) ||

@@ -256,7 +256,8 @@ void DevicesPage::reload() {
                         addresses << address.text() + " (saved)";
                 row(devices_,
                     {preferences.alias.isEmpty() ? profile.name : preferences.alias,
-                     current ? devicePresenceName(current->presence) : tr("No current observation"),
+                     current ? devicePresenceName(currentDevicePresence(*current))
+                             : tr("No current observation"),
                      deviceCategoryName(preferences.category), preferences.favorite ? "Yes" : "No",
                      addresses.join(", "), mac(profile.hardwareAddress),
                      record ? time(record->lastSeen) : tr("Never observed")},

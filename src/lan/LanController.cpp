@@ -43,12 +43,17 @@ LanController::LanController(TaskManager &tasks, WorkspaceSession &session, QObj
                               measured.context.environmentSignature, measured.address, measured.sample})
                         : Status::failure(
                               {ErrorCode::Storage, "LAN storage is unavailable.", false, "lan_controller"});
-                if (persisted && measured.sample.outcome == EchoOutcome::Responded && collection_)
-                    for (auto &device : collection_->devices)
-                        if (device.deviceId == measured.deviceId) {
-                            device.observedAt = measured.sample.measuredAt;
-                            device.presence = DevicePresence::Reachable;
-                        }
+                if (persisted && measured.sample.outcome == EchoOutcome::Responded && collection_) {
+                    auto records = repository_->lanDevices(measured.context.workspaceId);
+                    if (records)
+                        for (const auto &record : records.value())
+                            if (record.profile.id == measured.deviceId)
+                                for (auto &device : collection_->devices)
+                                    if (device.deviceId == measured.deviceId) {
+                                        device = record.latest;
+                                        collection_->capturedAt = measured.sample.measuredAt;
+                                    }
+                }
                 message_ = measured.sample.detail + (persisted ? QString() : " " + persisted.error().message);
             }
             emit changed();

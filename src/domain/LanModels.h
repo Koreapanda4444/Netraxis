@@ -44,4 +44,6 @@ QString deviceCategoryName(DeviceCategory category);
 bool usableHardwareAddress(const QByteArray &value);
 QString unscopedAddress(const IpAddress &address);
 QString devicePresenceName(DevicePresence presence);
+DevicePresence currentDevicePresence(const LanDeviceObservation &device,
+                                     const QDateTime &now = QDateTime::currentDateTimeUtc());
 } // namespace netraxis
