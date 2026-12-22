@@ -1,5 +1,6 @@
 #include "LanModels.h"
 #include <QJsonArray>
+#include "Identity.h"
 namespace netraxis {
 namespace {
 Error invalid() { return {ErrorCode::CorruptData, "LAN observation data is invalid.", false, "lan_models"}; }
@@ -126,5 +127,34 @@ Result<LanDeviceObservation> LanDeviceObservation::fromJson(const QJsonObject &o
     auto valid = value.validate();
     return valid ? Result<LanDeviceObservation>::success(value)
                  : Result<LanDeviceObservation>::failure(valid.error());
+}
+Status DevicePreferences::validate() const {
+    return deviceId.isNull() || alias.size() > 256 || (!alias.isEmpty() && !validName(alias)) ||
+                   int(category) < 0 || int(category) > int(DeviceCategory::Other)
+               ? Status::failure(invalid())
+               : success();
+}
+QString deviceCategoryName(DeviceCategory category) {
+    switch (category) {
+    case DeviceCategory::Unknown:
+        return "Unknown";
+    case DeviceCategory::Computer:
+        return "Computer";
+    case DeviceCategory::Phone:
+        return "Phone / tablet";
+    case DeviceCategory::Nas:
+        return "NAS";
+    case DeviceCategory::Printer:
+        return "Printer";
+    case DeviceCategory::Server:
+        return "Server";
+    case DeviceCategory::Router:
+        return "Router";
+    case DeviceCategory::IoT:
+        return "IoT";
+    case DeviceCategory::Other:
+        return "Other";
+    }
+    return "Unknown";
 }
 } // namespace netraxis

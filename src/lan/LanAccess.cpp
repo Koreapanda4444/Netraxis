@@ -17,7 +17,7 @@ QString LanScope::key() const {
     return interfaceId.toString(QUuid::WithoutBraces) + "/" + (subnet ? subnet->text() : QString());
 }
 bool LanScope::contains(const IpAddress &address) const {
-    if (!subnet || !subnet->contains(address) || address.native().isNull() ||
+    if (!subnet || subnet->prefix() == 0 || !subnet->contains(address) || address.native().isNull() ||
         address.native().isMulticast() || address.native().isLoopback())
         return false;
     if (address.isV4() && subnet->prefix() <= 30) {

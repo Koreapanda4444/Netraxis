@@ -1,3 +1,4 @@
+#include <QtGlobal>
 #ifdef Q_OS_WIN
 #include "platform/windows/WindowsNative.h"
 #include <icmpapi.h>

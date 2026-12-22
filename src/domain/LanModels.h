@@ -32,6 +32,15 @@ struct LanDeviceRecord {
     QDateTime firstSeen, lastSeen;
     LanDeviceObservation latest;
 };
+enum class DeviceCategory { Unknown, Computer, Phone, Nas, Printer, Server, Router, IoT, Other };
+struct DevicePreferences {
+    QUuid deviceId;
+    QString alias;
+    DeviceCategory category = DeviceCategory::Unknown;
+    bool favorite = false;
+    Status validate() const;
+};
+QString deviceCategoryName(DeviceCategory category);
 bool usableHardwareAddress(const QByteArray &value);
 QString unscopedAddress(const IpAddress &address);
 QString devicePresenceName(DevicePresence presence);

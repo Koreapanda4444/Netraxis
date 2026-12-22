@@ -34,6 +34,8 @@ class CoreRepository final {
     Result<LanDeviceRecord> observeDevice(LanDeviceObservation observation, const QUuid &preferred = {});
     Result<QVector<LanDeviceObservation>> deviceHistory(const QUuid &workspace, const QUuid &device,
                                                         int limit = 100);
+    Result<DevicePreferences> devicePreferences(const QUuid &device);
+    Status saveDevicePreferences(const DevicePreferences &value);
     Status remove(EntityKind kind, const QUuid &id);
     Status append(const WorkspaceObservation &value);
     Result<QVector<WorkspaceObservation>> workspaceHistory(const QUuid &workspace, int limit = 100);

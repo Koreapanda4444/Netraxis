@@ -210,4 +210,40 @@ Result<QVector<LanDeviceObservation>> CoreRepository::deviceHistory(const QUuid 
     }
     return Result<QVector<LanDeviceObservation>>::success(result);
 }
+Result<DevicePreferences> CoreRepository::devicePreferences(const QUuid &device) {
+    auto ready = store_.checkThread();
+    if (!ready)
+        return Result<DevicePreferences>::failure(ready.error());
+    QSqlQuery q(store_.database());
+    q.prepare("SELECT p.alias,p.category,p.favorite FROM devices d LEFT JOIN device_preferences p ON "
+              "p.device_id=d.id WHERE d.id=?");
+    q.addBindValue(key(device));
+    if (!q.exec())
+        return Result<DevicePreferences>::failure(storageError("Read device preferences"));
+    if (!q.next())
+        return Result<DevicePreferences>::failure(
+            {ErrorCode::Conflict, "This device profile no longer exists.", false, "device_repository"});
+    DevicePreferences value{device, q.value(0).toString(), static_cast<DeviceCategory>(q.value(1).toInt()),
+                            q.value(2).toInt() != 0};
+    auto valid = value.validate();
+    return valid ? Result<DevicePreferences>::success(value)
+                 : Result<DevicePreferences>::failure(valid.error());
+}
+Status CoreRepository::saveDevicePreferences(const DevicePreferences &value) {
+    auto valid = value.validate();
+    if (!valid)
+        return valid;
+    valid = store_.checkThread();
+    if (!valid)
+        return valid;
+    QSqlQuery q(store_.database());
+    q.prepare("INSERT INTO device_preferences(device_id,alias,category,favorite) VALUES(?,?,?,?) ON "
+              "CONFLICT(device_id) DO UPDATE SET "
+              "alias=excluded.alias,category=excluded.category,favorite=excluded.favorite");
+    q.addBindValue(key(value.deviceId));
+    q.addBindValue(value.alias.isNull() ? QString("") : value.alias.trimmed());
+    q.addBindValue(int(value.category));
+    q.addBindValue(value.favorite ? 1 : 0);
+    return q.exec() ? success() : Status::failure(storageError("Save device preferences"));
+}
 } // namespace netraxis

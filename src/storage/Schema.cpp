@@ -50,9 +50,9 @@ Status Schema::migrate(SqliteStore &store) {
                 "CREATE TABLE devices(id TEXT PRIMARY KEY,workspace_id TEXT NOT NULL REFERENCES "
                 "workspaces(id) ON DELETE CASCADE,payload TEXT NOT NULL)"};
         if (version < 2)
-            statements.append({"CREATE TABLE observations(id TEXT PRIMARY KEY,subject_id TEXT NOT "
-                               "NULL,observed_at INTEGER NOT NULL,payload TEXT NOT NULL)",
-                               "CREATE INDEX observation_age ON observations(observed_at,id)"});
+            statements.append(QStringList{"CREATE TABLE observations(id TEXT PRIMARY KEY,subject_id TEXT NOT "
+                                          "NULL,observed_at INTEGER NOT NULL,payload TEXT NOT NULL)",
+                                          "CREATE INDEX observation_age ON observations(observed_at,id)"});
         if (version < 3)
             statements.append(
                 {"ALTER TABLE workspaces ADD COLUMN description TEXT NOT NULL DEFAULT ''",
@@ -67,16 +67,17 @@ Status Schema::migrate(SqliteStore &store) {
                  "NULL,payload TEXT NOT NULL,UNIQUE(workspace_id,digest))",
                  "CREATE INDEX workspace_fingerprint_owner ON workspace_fingerprints(workspace_id)"});
         if (version < 5)
-            statements.append({"CREATE TABLE workspace_router_links(workspace_id TEXT NOT NULL REFERENCES "
-                               "workspaces(id) ON DELETE CASCADE,router_id TEXT NOT NULL REFERENCES "
-                               "routers(id) ON DELETE CASCADE,PRIMARY KEY(workspace_id,router_id))",
-                               "CREATE INDEX workspace_router_reference ON workspace_router_links(router_id)",
-                               "CREATE TABLE workspace_device_links(workspace_id TEXT NOT NULL REFERENCES "
-                               "workspaces(id) ON DELETE CASCADE,device_id TEXT NOT NULL REFERENCES "
-                               "devices(id) ON DELETE CASCADE,PRIMARY KEY(workspace_id,device_id))",
-                               "CREATE INDEX workspace_device_reference ON workspace_device_links(device_id)",
-                               "INSERT INTO workspace_router_links SELECT workspace_id,id FROM routers",
-                               "INSERT INTO workspace_device_links SELECT workspace_id,id FROM devices"});
+            statements.append(
+                QStringList{"CREATE TABLE workspace_router_links(workspace_id TEXT NOT NULL REFERENCES "
+                            "workspaces(id) ON DELETE CASCADE,router_id TEXT NOT NULL REFERENCES "
+                            "routers(id) ON DELETE CASCADE,PRIMARY KEY(workspace_id,router_id))",
+                            "CREATE INDEX workspace_router_reference ON workspace_router_links(router_id)",
+                            "CREATE TABLE workspace_device_links(workspace_id TEXT NOT NULL REFERENCES "
+                            "workspaces(id) ON DELETE CASCADE,device_id TEXT NOT NULL REFERENCES "
+                            "devices(id) ON DELETE CASCADE,PRIMARY KEY(workspace_id,device_id))",
+                            "CREATE INDEX workspace_device_reference ON workspace_device_links(device_id)",
+                            "INSERT INTO workspace_router_links SELECT workspace_id,id FROM routers",
+                            "INSERT INTO workspace_device_links SELECT workspace_id,id FROM devices"});
         if (version < 6)
             statements.append(
                 {"ALTER TABLE observations ADD COLUMN workspace_id TEXT REFERENCES workspaces(id) ON DELETE "
@@ -102,6 +103,12 @@ Status Schema::migrate(SqliteStore &store) {
                  "CREATE TRIGGER delete_device_lan_history BEFORE DELETE ON devices BEGIN DELETE FROM "
                  "observations WHERE id IN(SELECT observation_id FROM lan_observation_links WHERE "
                  "device_id=OLD.id); END"});
+        if (version < 9)
+            statements.append(
+                QStringList{"CREATE TABLE device_preferences(device_id TEXT PRIMARY KEY REFERENCES "
+                            "devices(id) ON DELETE CASCADE,alias TEXT NOT NULL DEFAULT '',category "
+                            "INTEGER NOT NULL DEFAULT 0 CHECK(category BETWEEN 0 AND 8),favorite INTEGER "
+                            "NOT NULL DEFAULT 0 CHECK(favorite IN(0,1)))"});
         for (const auto &sql : statements) {
             auto result = store.exec(sql);
             if (!result)
