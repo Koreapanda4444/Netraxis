@@ -23,10 +23,19 @@ struct RouterSettingField {
     std::optional<QJsonValue> defaultValue;
     Status validate() const;
 };
+enum class RouterConstraintKind { RequiredWhen, MutuallyExclusive, OrderedIntegers };
+struct RouterSettingConstraint {
+    RouterConstraintKind kind = RouterConstraintKind::RequiredWhen;
+    QString first, second;
+    QJsonValue equals;
+};
 struct RouterSettingSchema {
     QString id, adapterId, revision, title, description;
     RouterCapabilityKind capability = RouterCapabilityKind::Connectivity;
     QVector<RouterSettingField> fields;
+    QString manufacturer;
+    QStringList models, firmwareVersions;
+    QVector<RouterSettingConstraint> constraints;
     Status validate() const;
 };
 Result<QJsonObject> validateRouterSettings(const RouterSettingSchema &schema, const QJsonObject &values);

@@ -29,7 +29,8 @@ void RouterControls::clear() {
     }
     layout_->addWidget(label(tr("No fresh router settings schema is available.")));
 }
-void RouterControls::setReport(const RouterProbeReport &report, const QString &adapterId) {
+void RouterControls::setReport(const RouterProbeReport &report, const QString &adapterId,
+                               std::optional<RouterCall> call) {
     clear();
     if (report.schemas.isEmpty())
         return;
@@ -127,31 +128,35 @@ void RouterControls::setReport(const RouterProbeReport &report, const QString &a
         });
         if (writable)
             expiry->start();
-        connect(validate, &QPushButton::clicked, this, [this, schema, editors, includes, result, evidence] {
-            if (!evidence || evidence->freshness() != Freshness::Fresh) {
-                result->setText(tr("Refresh this router before validating its settings."));
-                return;
-            }
-            QJsonObject values;
-            for (const auto &field : schema.fields) {
-                if (field.readOnly || (includes.contains(field.id) && !includes.value(field.id)->isChecked()))
-                    continue;
-                auto *editor = editors.value(field.id);
-                if (auto *box = qobject_cast<QCheckBox *>(editor))
-                    values.insert(field.id, box->isChecked());
-                else if (auto *spin = qobject_cast<QDoubleSpinBox *>(editor))
-                    values.insert(field.id, spin->value());
-                else if (auto *choice = qobject_cast<QComboBox *>(editor))
-                    values.insert(field.id, choice->currentText());
-                else
-                    values.insert(field.id, qobject_cast<QLineEdit *>(editor)->text());
-            }
-            auto validated = validateRouterSettings(schema, values);
-            result->setText(validated ? tr("Draft validated. No changes have been submitted.")
-                                      : validated.error().message);
-            if (validated)
-                emit draftValidated(schema, validated.value());
-        });
+        connect(validate, &QPushButton::clicked, this,
+                [this, schema, editors, includes, result, evidence, call, report] {
+                    if (!evidence || evidence->freshness() != Freshness::Fresh) {
+                        result->setText(tr("Refresh this router before validating its settings."));
+                        return;
+                    }
+                    QJsonObject values;
+                    for (const auto &field : schema.fields) {
+                        if (field.readOnly ||
+                            (includes.contains(field.id) && !includes.value(field.id)->isChecked()))
+                            continue;
+                        auto *editor = editors.value(field.id);
+                        if (auto *box = qobject_cast<QCheckBox *>(editor))
+                            values.insert(field.id, box->isChecked());
+                        else if (auto *spin = qobject_cast<QDoubleSpinBox *>(editor))
+                            values.insert(field.id, spin->value());
+                        else if (auto *choice = qobject_cast<QComboBox *>(editor))
+                            values.insert(field.id, choice->currentText());
+                        else
+                            values.insert(field.id, qobject_cast<QLineEdit *>(editor)->text());
+                    }
+                    auto validated = call ? validateRouterDraft(schemaTarget(*call, report, schema), *call,
+                                                                report, schema, values)
+                                          : validateRouterSettings(schema, values);
+                    result->setText(validated ? tr("Draft validated. No changes have been submitted.")
+                                              : validated.error().message);
+                    if (validated)
+                        emit draftValidated(schema, validated.value());
+                });
         if (!writable) {
             group->hide();
             connect(showUnavailable, &QCheckBox::toggled, group, &QWidget::setVisible);

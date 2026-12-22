@@ -58,8 +58,9 @@ Status RouterSettingField::validate() const {
     static const QRegularExpression name("^[a-z][a-z0-9_]{0,63}$");
     if (!name.match(id).hasMatch() || label.trimmed().isEmpty() || label.size() > 160 ||
         description.size() > 1024 || int(type) < 0 || int(type) > int(RouterFieldType::HardwareAddress) ||
-        minimum > maximum || minimum < -9007199254740991LL || maximum > 9007199254740991LL ||
-        minimumLength < 0 || maximumLength < minimumLength || maximumLength > 4096 || choices.size() > 256 ||
+        minimum > maximum || (type == RouterFieldType::Port && (minimum < 1 || maximum > 65535)) ||
+        minimum < -9007199254740991LL || maximum > 9007199254740991LL || minimumLength < 0 ||
+        maximumLength < minimumLength || maximumLength > 4096 || choices.size() > 256 ||
         (type == RouterFieldType::Choice && choices.isEmpty()))
         return Status::failure(invalid("Invalid router setting field."));
     QSet<QString> unique;
@@ -82,6 +83,12 @@ Status RouterSettingSchema::validate() const {
         description.size() > 2048 || fields.isEmpty() || fields.size() > 64 || int(capability) < 0 ||
         int(capability) > int(RouterCapabilityKind::Backup))
         return Status::failure(invalid("Invalid router settings schema."));
+    if (manufacturer.size() > 256 || models.size() > 64 || firmwareVersions.size() > 64 ||
+        constraints.size() > 64)
+        return Status::failure(invalid("Vendor constraints exceed the schema limit."));
+    for (const auto &value : models + firmwareVersions)
+        if (value.isEmpty() || value.size() > 256)
+            return Status::failure(invalid("Invalid vendor model or firmware identifier."));
     QSet<QString> keys;
     for (const auto &field : fields) {
         auto valid = field.validate();
@@ -90,6 +97,22 @@ Status RouterSettingSchema::validate() const {
         if (keys.contains(field.id))
             return Status::failure(invalid("Duplicate router setting field."));
         keys.insert(field.id);
+    }
+    for (const auto &constraint : constraints) {
+        if (int(constraint.kind) < 0 || int(constraint.kind) > int(RouterConstraintKind::OrderedIntegers) ||
+            constraint.first == constraint.second || !keys.contains(constraint.first) ||
+            !keys.contains(constraint.second))
+            return Status::failure(invalid("Invalid cross-field router setting constraint."));
+        auto first = std::find_if(fields.cbegin(), fields.cend(),
+                                  [&](const auto &field) { return field.id == constraint.first; });
+        auto second = std::find_if(fields.cbegin(), fields.cend(),
+                                   [&](const auto &field) { return field.id == constraint.second; });
+        if (constraint.kind == RouterConstraintKind::RequiredWhen && !fieldValue(*first, constraint.equals))
+            return Status::failure(invalid("The conditional setting rule has an invalid comparison value."));
+        if (constraint.kind == RouterConstraintKind::OrderedIntegers &&
+            ((first->type != RouterFieldType::Integer && first->type != RouterFieldType::Port) ||
+             (second->type != RouterFieldType::Integer && second->type != RouterFieldType::Port)))
+            return Status::failure(invalid("An ordered range requires two integer fields."));
     }
     return success();
 }
@@ -119,6 +142,21 @@ Result<QJsonObject> validateRouterSettings(const RouterSettingSchema &schema, co
         if (!value)
             return Result<QJsonObject>::failure(value.error());
         normalized.insert(field.id, value.value());
+    }
+    for (const auto &rule : schema.constraints) {
+        if (rule.kind == RouterConstraintKind::RequiredWhen && normalized.value(rule.first) == rule.equals &&
+            (!normalized.contains(rule.second) || (normalized.value(rule.second).isString() &&
+                                                   normalized.value(rule.second).toString().isEmpty())))
+            return Result<QJsonObject>::failure(
+                invalid("A conditional router setting is missing its required companion field."));
+        if (rule.kind == RouterConstraintKind::MutuallyExclusive && normalized.contains(rule.first) &&
+            normalized.contains(rule.second))
+            return Result<QJsonObject>::failure(
+                invalid("These router settings cannot be supplied together."));
+        if (rule.kind == RouterConstraintKind::OrderedIntegers && normalized.contains(rule.first) &&
+            normalized.contains(rule.second) &&
+            normalized.value(rule.first).toDouble() > normalized.value(rule.second).toDouble())
+            return Result<QJsonObject>::failure(invalid("The router setting range is reversed."));
     }
     return Result<QJsonObject>::success(normalized);
 }
