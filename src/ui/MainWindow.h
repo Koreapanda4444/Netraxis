@@ -11,6 +11,8 @@ class WorkspaceSession;
 class StorageControls;
 class LanController;
 class DevicesPage;
+class RouterCoordinator;
+class RouterPage;
 class MainWindow final : public QMainWindow {
     Q_OBJECT
   public:
@@ -37,6 +39,8 @@ class MainWindow final : public QMainWindow {
     WorkspacePage *workspaces_ = nullptr;
     LanController *lan_ = nullptr;
     DevicesPage *devices_ = nullptr;
+    RouterCoordinator *routerCoordinator_ = nullptr;
+    RouterPage *routers_ = nullptr;
     QLabel *diagnosticResult_ = nullptr;
     quint64 diagnosticTask_ = 0;
 };

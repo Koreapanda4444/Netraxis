@@ -27,6 +27,8 @@ Set `CMAKE_PREFIX_PATH` to your Qt installation if needed. Run `build/release/ne
 - Authorize one directly connected LAN subnet for ten minutes, with bounded passive ARP/NDP and local DHCP observations. Browse, sort and filter durable device profiles, aliases, categories, favorites and address history. Network changes revoke observation consent and discard pending results.
 - Check one recently observed device with one source-bound native echo. No reply remains inconclusive; saved reservations and cached leases never prove that a client is online. LAN snapshots and reachability history follow retention and workspace deletion.
 - Inspect current Wi-Fi SSID/BSSID, reported frequency/channel, signal and native link rates. AP identity and mesh membership require explicit device reports. Router DHCP lease and reservation models remain separate from this computer’s DHCP settings.
+- Inspect linked routers, adapter protocol, reported identity, read/write capabilities, prerequisites and evidence. Diagnose only a configured endpoint in the authorized LAN scope; expire capability caches after profile, network, session or firmware changes.
+- Load trusted native router adapters and render typed, vendor-bound settings drafts from their verified schemas. The built-in generic adapter verifies endpoint response only; it does not authenticate or infer vendor management features. See [router adapters](docs/router-adapters.md).
 - Retain observation history by age and storage budget while preserving saved profiles. Run cleanup manually or every 15 minutes.
 - Delete saved network data and migration backups after an explicit confirmation.
 - Configure task concurrency, operation timeouts, retention and event log level; check application storage from Diagnostics.

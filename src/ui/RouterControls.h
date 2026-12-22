@@ -12,10 +12,12 @@ class RouterControls final : public QWidget {
     void setReport(const RouterProbeReport &report, const QString &adapterId,
                    std::optional<RouterCall> call = {});
     void clear();
+    void setContextResolver(std::function<Result<RouterCall>()> resolver) { resolver_ = std::move(resolver); }
   signals:
     void draftValidated(netraxis::RouterSettingSchema schema, QJsonObject values);
 
   private:
     QVBoxLayout *layout_;
+    std::function<Result<RouterCall>()> resolver_;
 };
 } // namespace netraxis

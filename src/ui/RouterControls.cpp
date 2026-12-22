@@ -91,7 +91,7 @@ void RouterControls::setReport(const RouterProbeReport &report, const QString &a
                 editor = text;
             }
             editor->setObjectName("routerField_" + field.id);
-            editor->setToolTip(field.description);
+            editor->setToolTip("<qt>" + field.description.toHtmlEscaped() + "</qt>");
             editor->setEnabled(writable && !field.readOnly);
             editors.insert(field.id, editor);
             auto *container = new QWidget;
@@ -107,7 +107,7 @@ void RouterControls::setReport(const RouterProbeReport &report, const QString &a
                 line->addWidget(include);
             }
             line->addWidget(editor);
-            form->addRow(field.label + (field.required ? " *" : ""), container);
+            form->addRow(label(field.label + (field.required ? " *" : "")), container);
         }
         auto *validate = new QPushButton(tr("Validate draft"));
         validate->setObjectName("validate_" + schema.id);
@@ -116,6 +116,7 @@ void RouterControls::setReport(const RouterProbeReport &report, const QString &a
         result->setObjectName("validation_" + schema.id);
         form->addRow(validate);
         form->addRow(result);
+        const auto binding = call ? std::optional(schemaTarget(*call, report, schema)) : std::nullopt;
         const auto evidence =
             found != report.capabilities.cend() ? found->evidence : std::optional<Evidence>{};
         auto *expiry = new QTimer(group);
@@ -129,7 +130,7 @@ void RouterControls::setReport(const RouterProbeReport &report, const QString &a
         if (writable)
             expiry->start();
         connect(validate, &QPushButton::clicked, this,
-                [this, schema, editors, includes, result, evidence, call, report] {
+                [this, schema, editors, includes, result, evidence, call, report, binding] {
                     if (!evidence || evidence->freshness() != Freshness::Fresh) {
                         result->setText(tr("Refresh this router before validating its settings."));
                         return;
@@ -149,9 +150,15 @@ void RouterControls::setReport(const RouterProbeReport &report, const QString &a
                         else
                             values.insert(field.id, qobject_cast<QLineEdit *>(editor)->text());
                     }
-                    auto validated = call ? validateRouterDraft(schemaTarget(*call, report, schema), *call,
-                                                                report, schema, values)
-                                          : validateRouterSettings(schema, values);
+                    auto current = resolver_ ? resolver_()
+                                   : call    ? Result<RouterCall>::success(*call)
+                                             : Result<RouterCall>::failure({ErrorCode::Conflict,
+                                                                            "No router context is selected.",
+                                                                            false, "router_schema"});
+                    auto validated = binding ? current ? validateRouterDraft(*binding, current.value(),
+                                                                             report, schema, values)
+                                                       : Result<QJsonObject>::failure(current.error())
+                                             : validateRouterSettings(schema, values);
                     result->setText(validated ? tr("Draft validated. No changes have been submitted.")
                                               : validated.error().message);
                     if (validated)

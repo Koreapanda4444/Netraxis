@@ -34,6 +34,16 @@ QJsonObject ReportedDhcpLease::toJson() const {
             {"evidence", evidence.toJson()}};
 }
 Result<ReportedDhcpLease> ReportedDhcpLease::fromJson(const QJsonObject &o) {
+    for (const auto *field :
+         {"router", "workspace", "hardware", "address", "hostname", "acquired", "expires"})
+        if (!o.value(field).isString())
+            return Result<ReportedDhcpLease>::failure(invalid());
+    for (const auto *field : {"acquired", "expires"}) {
+        const auto text = o.value(field).toString();
+        if (!text.isEmpty() &&
+            (!text.endsWith('Z') || !QDateTime::fromString(text, Qt::ISODateWithMs).isValid()))
+            return Result<ReportedDhcpLease>::failure(invalid());
+    }
     if (o.value("type") != "lease")
         return Result<ReportedDhcpLease>::failure(invalid());
     auto ip = IpAddress::parse(o.value("address").toString());
@@ -75,6 +85,9 @@ QJsonObject DhcpReservation::toJson() const {
             {"evidence", evidence.toJson()}};
 }
 Result<DhcpReservation> DhcpReservation::fromJson(const QJsonObject &o) {
+    for (const auto *field : {"id", "router", "workspace", "hardware", "address", "hostname"})
+        if (!o.value(field).isString())
+            return Result<DhcpReservation>::failure(invalid());
     if (o.value("type") != "reservation" || !o.value("enabled").isBool())
         return Result<DhcpReservation>::failure(invalid());
     auto ip = IpAddress::parse(o.value("address").toString());

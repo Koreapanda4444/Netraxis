@@ -27,7 +27,8 @@ QTableWidget *table(const QStringList &headers) {
     widget->setEditTriggers(QAbstractItemView::NoEditTriggers);
     widget->setSelectionBehavior(QAbstractItemView::SelectRows);
     widget->setSelectionMode(QAbstractItemView::SingleSelection);
-    widget->horizontalHeader()->setStretchLastSection(true);
+    widget->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    widget->horizontalHeader()->setMaximumSectionSize(420);
     widget->verticalHeader()->hide();
     return widget;
 }
@@ -36,6 +37,7 @@ void row(QTableWidget *table, const QStringList &values, const QUuid &id = {}) {
     table->insertRow(r);
     for (int c = 0; c < values.size(); ++c) {
         auto *item = new QTableWidgetItem(values[c]);
+        item->setToolTip("<qt>" + values[c].toHtmlEscaped() + "</qt>");
         item->setData(Qt::UserRole, id);
         table->setItem(r, c, item);
     }
@@ -103,6 +105,7 @@ DevicesPage::DevicesPage(LanController &controller, QWidget *parent)
     devices_ = table({tr("Name"), tr("State"), tr("Category"), tr("Favorite"), tr("Addresses"),
                       tr("Hardware"), tr("Last seen (UTC)")});
     devices_->setObjectName("deviceTable");
+    devices_->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Stretch);
     devices_->setSortingEnabled(true);
     deviceLayout->addWidget(devices_, 1);
     auto *edit = new QFormLayout;
@@ -183,9 +186,14 @@ DevicesPage::DevicesPage(LanController &controller, QWidget *parent)
                                                    favorite_->isChecked()});
         if (!result)
             message_->setText(result.error().message);
-        else
+        else {
+            preferencesDirty_ = false;
             reload();
+        }
     });
+    connect(alias_, &QLineEdit::textEdited, this, [this] { preferencesDirty_ = true; });
+    connect(category_, &QComboBox::activated, this, [this] { preferencesDirty_ = true; });
+    connect(favorite_, &QCheckBox::clicked, this, [this] { preferencesDirty_ = true; });
     connect(echo_, &QPushButton::clicked, this, [this] {
         auto address = IpAddress::parse(echoAddress_->currentData().toString());
         if (address)
@@ -324,13 +332,19 @@ void DevicesPage::selected() {
     echoAddress_->clear();
     echo_->setEnabled(false);
     if (!repo || !context || id.isNull()) {
+        preferencesDevice_ = {};
+        preferencesDirty_ = false;
         details_->clear();
         alias_->clear();
         favorite_->setChecked(false);
         return;
     }
+    if (preferencesDevice_ != id) {
+        preferencesDevice_ = id;
+        preferencesDirty_ = false;
+    }
     auto preferences = repo->devicePreferences(id);
-    if (preferences) {
+    if (preferences && !preferencesDirty_) {
         alias_->setText(preferences.value().alias);
         category_->setCurrentIndex(int(preferences.value().category));
         favorite_->setChecked(preferences.value().favorite);
@@ -350,7 +364,9 @@ void DevicesPage::selected() {
         }
     if (controller_.collection())
         for (const auto &observation : controller_.collection()->devices)
-            if (observation.deviceId == id && !observation.identityConflict && !observation.localHost)
+            if (observation.deviceId == id && !observation.identityConflict && !observation.localHost &&
+                observation.observedAt.msecsTo(QDateTime::currentDateTimeUtc()) >= 0 &&
+                observation.observedAt.msecsTo(QDateTime::currentDateTimeUtc()) < 30000)
                 for (const auto &fact : observation.addresses)
                     if (fact.address && echoAddress_->findData(fact.address->text()) < 0)
                         echoAddress_->addItem(fact.address->text(), fact.address->text());

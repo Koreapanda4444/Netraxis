@@ -21,6 +21,8 @@ class DevicesPage final : public QWidget {
     void filter();
     QUuid selectedId() const;
     LanController &controller_;
+    QUuid preferencesDevice_;
+    bool preferencesDirty_ = false;
     QVector<LanScope> scopes_;
     QComboBox *scope_, *category_, *statusFilter_, *echoAddress_;
     QSpinBox *interval_, *limit_;

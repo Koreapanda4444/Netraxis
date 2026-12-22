@@ -4,6 +4,7 @@
 #include "StorageControls.h"
 #include "WorkspacePage.h"
 #include "DevicesPage.h"
+#include "RouterPage.h"
 #include "core/Paths.h"
 #include "platform/SystemInfo.h"
 #include <QCloseEvent>
@@ -29,7 +30,8 @@ MainWindow::MainWindow(TaskManager &tasks, SettingsStore &store, RuntimeSettings
     auto *split = new QSplitter(this);
     auto *nav = new QListWidget(split);
     nav->setObjectName("navigation");
-    nav->addItems({tr("Overview"), tr("Workspaces"), tr("Devices"), tr("Diagnostics"), tr("Settings")});
+    nav->addItems(
+        {tr("Overview"), tr("Workspaces"), tr("Devices"), tr("Routers"), tr("Diagnostics"), tr("Settings")});
     nav->setMinimumWidth(140);
     workspaceSession_ = new WorkspaceSession(this);
     auto *pages = new QStackedWidget(split);
@@ -48,6 +50,9 @@ MainWindow::MainWindow(TaskManager &tasks, SettingsStore &store, RuntimeSettings
     connect(platformPage, &PlatformStatusPage::snapshotAvailable, lan_, &LanController::observe);
     connect(lan_, &LanController::platformRefreshRequested, platformPage, &PlatformStatusPage::refresh);
     pages->addWidget(devices_);
+    routerCoordinator_ = new RouterCoordinator(tasks_, *lan_, this);
+    routers_ = new RouterPage(*routerCoordinator_);
+    pages->addWidget(routers_);
     pages->addWidget(diagnostics());
     pages->addWidget(settingsPage());
     split->setStretchFactor(1, 1);
@@ -186,6 +191,7 @@ QWidget *MainWindow::settingsPage() {
     connect(storage_, &StorageControls::busyChanged, workspaceSession_, &WorkspaceSession::setPaused);
     connect(storage_, &StorageControls::busyChanged, lan_, &LanController::setPaused);
     connect(storage_, &StorageControls::busyChanged, devices_, &QWidget::setDisabled);
+    connect(storage_, &StorageControls::busyChanged, routers_, &QWidget::setDisabled);
     connect(storage_, &StorageControls::dataChanged, devices_, &DevicesPage::reload);
     connect(storage_, &StorageControls::dataChanged, workspaces_, &WorkspacePage::reload);
     connect(storage_, &StorageControls::dataDeleted, this, &MainWindow::dataDeleted);
