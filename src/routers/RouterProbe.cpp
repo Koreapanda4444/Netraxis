@@ -132,6 +132,11 @@ Result<RouterProbeReport> runRouterProbe(const RouterAdapterHandle &handle, cons
         return Result<RouterProbeReport>::failure(
             {ErrorCode::Conflict, "The adapter returned an expired probe report.", false, "router_probe"});
     auto &value = report.value();
+    for (const auto &schema : value.schemas)
+        if (schema.adapterId != descriptor.id)
+            return Result<RouterProbeReport>::failure(
+                {ErrorCode::Conflict, "The adapter returned another adapter's settings schema.", false,
+                 "router_probe"});
     for (auto kind : routerCapabilityKinds()) {
         auto found = std::find_if(value.capabilities.cbegin(), value.capabilities.cend(),
                                   [&](const auto &capability) { return capability.kind == kind; });

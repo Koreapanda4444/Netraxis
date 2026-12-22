@@ -46,9 +46,9 @@ Status RouterProbeReport::validate(const QUuid &router) const {
     auto valid = identity.validate(router);
     if (!valid)
         return valid;
-    if (!checkedAt.isValid() || capabilities.size() > 64 || metadata.size() > 64 || revision.isEmpty() ||
-        revision.size() > 128 || transportDetail.size() > 2048 || httpStatus < 0 || httpStatus > 599 ||
-        (administrator && !authenticated))
+    if (!checkedAt.isValid() || capabilities.size() > 64 || metadata.size() > 64 || schemas.size() > 32 ||
+        revision.isEmpty() || revision.size() > 128 || transportDetail.size() > 2048 || httpStatus < 0 ||
+        httpStatus > 599 || (administrator && !authenticated))
         return Status::failure(
             {ErrorCode::InvalidInput, "The router probe report is invalid.", false, "router_probe"});
     QSet<RouterCapabilityKind> kinds, metadataKinds;
@@ -70,6 +70,17 @@ Status RouterProbeReport::validate(const QUuid &router) const {
                                     "Capability prerequisites do not match the probe report.", false,
                                     "router_probe"});
         metadataKinds.insert(value.kind);
+    }
+    QSet<QString> schemaIds;
+    for (const auto &schema : schemas) {
+        valid = schema.validate();
+        if (!valid)
+            return valid;
+        if (schemaIds.contains(schema.id) || !kinds.contains(schema.capability))
+            return Status::failure({ErrorCode::Conflict,
+                                    "Settings schemas do not match the reported capabilities.", false,
+                                    "router_probe"});
+        schemaIds.insert(schema.id);
     }
     return success();
 }

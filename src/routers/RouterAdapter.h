@@ -2,6 +2,7 @@
 #include "lan/LanAccess.h"
 #include "RouterCapabilities.h"
 #include "CapabilityMetadata.h"
+#include "RouterSettings.h"
 #include "platform/base/CredentialStore.h"
 #include <QJsonObject>
 #include <QtPlugin>
@@ -42,6 +43,7 @@ struct RouterProbeReport {
     QDateTime checkedAt;
     QVector<RouterCapability> capabilities;
     QVector<CapabilityMetadata> metadata;
+    QVector<RouterSettingSchema> schemas;
     QString revision, transportDetail;
     int httpStatus = 0;
     bool authenticated = false, administrator = false;
