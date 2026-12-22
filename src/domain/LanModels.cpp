@@ -56,6 +56,14 @@ Status LanDeviceObservation::validate() const {
         addresses.size() > 64 || int(presence) < 0 || int(presence) > int(DevicePresence::NoReply) ||
         !observedAt.isValid() || notes.size() > 32)
         return Status::failure(invalid());
+    if (!hardwareAddress.isEmpty() && identityKey != "mac/" + QString::fromLatin1(hardwareAddress.toHex()))
+        return Status::failure(invalid());
+    if (hardwareAddress.isEmpty()) {
+        for (const auto &fact : addresses)
+            if (!fact.address ||
+                identityKey != "ip/" + nativeInterfaceId + "/" + unscopedAddress(*fact.address))
+                return Status::failure(invalid());
+    }
     for (const auto &fact : addresses) {
         auto valid = fact.validate();
         if (!valid)

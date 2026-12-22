@@ -65,17 +65,20 @@ Result<LanDeviceRecord> CoreRepository::observeDevice(LanDeviceObservation obser
     std::optional<LanDeviceRecord> output;
     auto saved = store_.savepoint([&]() -> Status {
         QUuid device;
+        QByteArray previousPayload;
         QDateTime first = observation.observedAt;
         {
             QSqlQuery q(store_.database());
-            q.prepare("SELECT device_id,first_seen,last_seen FROM lan_devices WHERE workspace_id=? AND "
-                      "identity_key=?");
+            q.prepare(
+                "SELECT device_id,first_seen,last_seen,payload FROM lan_devices WHERE workspace_id=? AND "
+                "identity_key=?");
             q.addBindValue(key(observation.workspaceId));
             q.addBindValue(observation.identityKey);
             if (!q.exec())
                 return Status::failure(storageError("Find LAN identity"));
             if (q.next()) {
                 device = QUuid(q.value(0).toString());
+                previousPayload = q.value(3).toByteArray();
                 first = QDateTime::fromMSecsSinceEpoch(q.value(1).toLongLong(), Qt::UTC);
                 if (observation.observedAt.toMSecsSinceEpoch() < q.value(2).toLongLong())
                     return Status::failure({ErrorCode::Conflict,
@@ -119,9 +122,6 @@ Result<LanDeviceRecord> CoreRepository::observeDevice(LanDeviceObservation obser
                        observation.hardwareAddress,
                        {}};
         }
-        for (const auto &fact : observation.addresses)
-            if (fact.address && !profile.addresses.contains(*fact.address) && profile.addresses.size() < 64)
-                profile.addresses.push_back(*fact.address);
         auto stored = save(profile);
         if (!stored)
             return stored;
@@ -150,5 +150,64 @@ Result<LanDeviceRecord> CoreRepository::observeDevice(LanDeviceObservation obser
     });
     return saved && output ? Result<LanDeviceRecord>::success(*output)
                            : Result<LanDeviceRecord>::failure(saved ? corruptDevice() : saved.error());
+}
+Status CoreRepository::appendLanObservation(const QUuid &workspace, const QUuid &device, const QString &kind,
+                                            const QDateTime &at, const QJsonObject &payload) {
+    auto ready = store_.checkThread();
+    if (!ready)
+        return ready;
+    if (workspace.isNull() || !at.isValid() ||
+        (kind != "device" && kind != "snapshot" && kind != "reachability"))
+        return Status::failure(corruptDevice());
+    auto bytes = QJsonDocument(payload).toJson(QJsonDocument::Compact);
+    if (bytes.size() > 1048576)
+        return Status::failure(corruptDevice());
+    QUuid id = QUuid::createUuid();
+    QSqlQuery row(store_.database());
+    row.prepare("INSERT INTO observations(id,subject_id,observed_at,payload) VALUES(?,?,?,?)");
+    row.addBindValue(key(id));
+    row.addBindValue(key(device.isNull() ? workspace : device));
+    row.addBindValue(at.toMSecsSinceEpoch());
+    row.addBindValue(QString::fromUtf8(bytes));
+    if (!row.exec())
+        return Status::failure(storageError("Append LAN history"));
+    QSqlQuery link(store_.database());
+    link.prepare("INSERT INTO lan_observation_links VALUES(?,?,?,?)");
+    link.addBindValue(key(id));
+    link.addBindValue(key(workspace));
+    link.addBindValue(device.isNull() ? QVariant(QMetaType::fromType<QString>()) : QVariant(key(device)));
+    link.addBindValue(kind);
+    return link.exec() ? success() : Status::failure(storageError("Link LAN history"));
+}
+Result<QVector<LanDeviceObservation>> CoreRepository::deviceHistory(const QUuid &workspace,
+                                                                    const QUuid &device, int limit) {
+    auto ready = store_.checkThread();
+    if (!ready)
+        return Result<QVector<LanDeviceObservation>>::failure(ready.error());
+    if (workspace.isNull() || device.isNull() || limit < 1 || limit > 1000)
+        return Result<QVector<LanDeviceObservation>>::failure(corruptDevice());
+    QSqlQuery q(store_.database());
+    q.prepare("SELECT o.payload FROM observations o JOIN lan_observation_links l ON l.observation_id=o.id "
+              "WHERE l.workspace_id=? AND l.device_id=? AND l.kind='device' ORDER BY o.observed_at "
+              "DESC,o.rowid DESC LIMIT ?");
+    q.addBindValue(key(workspace));
+    q.addBindValue(key(device));
+    q.addBindValue(limit);
+    if (!q.exec())
+        return Result<QVector<LanDeviceObservation>>::failure(storageError("Read device address history"));
+    QVector<LanDeviceObservation> result;
+    while (q.next()) {
+        auto bytes = q.value(0).toByteArray();
+        if (bytes.size() > 1048576)
+            return Result<QVector<LanDeviceObservation>>::failure(corruptDevice());
+        auto doc = QJsonDocument::fromJson(bytes);
+        if (doc.object().value("type") != "lan_device")
+            return Result<QVector<LanDeviceObservation>>::failure(corruptDevice());
+        auto value = LanDeviceObservation::fromJson(doc.object().value("value").toObject());
+        if (!value || value.value().workspaceId != workspace || value.value().deviceId != device)
+            return Result<QVector<LanDeviceObservation>>::failure(corruptDevice());
+        result.push_back(value.value());
+    }
+    return Result<QVector<LanDeviceObservation>>::success(result);
 }
 } // namespace netraxis

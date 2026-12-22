@@ -32,6 +32,8 @@ class CoreRepository final {
     Result<QVector<LanDevice>> linkedDeviceProfiles(const QUuid &workspace);
     Result<QVector<LanDeviceRecord>> lanDevices(const QUuid &workspace);
     Result<LanDeviceRecord> observeDevice(LanDeviceObservation observation, const QUuid &preferred = {});
+    Result<QVector<LanDeviceObservation>> deviceHistory(const QUuid &workspace, const QUuid &device,
+                                                        int limit = 100);
     Status remove(EntityKind kind, const QUuid &id);
     Status append(const WorkspaceObservation &value);
     Result<QVector<WorkspaceObservation>> workspaceHistory(const QUuid &workspace, int limit = 100);
@@ -42,6 +44,8 @@ class CoreRepository final {
     Status put(const QString &table, const QString &parentColumn, const QUuid &id, const QUuid &parent,
                const QJsonObject &payload);
     Result<QVector<QJsonObject>> rows(const QString &table, const QString &parentColumn, const QUuid &parent);
+    Status appendLanObservation(const QUuid &workspace, const QUuid &device, const QString &kind,
+                                const QDateTime &at, const QJsonObject &payload);
     Status bind(const QString &table, const QString &column, const QUuid &workspace, const QUuid &entity,
                 bool linked);
     Result<QVector<QUuid>> links(const QString &table, const QString &column, const QUuid &workspace);
