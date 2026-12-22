@@ -82,6 +82,13 @@ Status Schema::migrate(SqliteStore &store) {
                 {"ALTER TABLE observations ADD COLUMN workspace_id TEXT REFERENCES workspaces(id) ON DELETE "
                  "CASCADE",
                  "CREATE INDEX workspace_observation_age ON observations(workspace_id,observed_at,id)"});
+        if (version < 7)
+            statements.append(
+                {"CREATE TABLE lan_devices(workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE "
+                 "CASCADE,device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,identity_key TEXT "
+                 "NOT NULL,first_seen INTEGER NOT NULL,last_seen INTEGER NOT NULL,payload TEXT NOT "
+                 "NULL,PRIMARY KEY(workspace_id,device_id),UNIQUE(workspace_id,identity_key))",
+                 "CREATE INDEX lan_device_profile ON lan_devices(device_id)"});
         for (const auto &sql : statements) {
             auto result = store.exec(sql);
             if (!result)

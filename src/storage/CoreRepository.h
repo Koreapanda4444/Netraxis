@@ -4,6 +4,7 @@
 #include "domain/Evidence.h"
 #include "domain/WorkspaceFingerprint.h"
 #include "domain/WorkspaceObservation.h"
+#include "domain/LanModels.h"
 namespace netraxis {
 enum class EntityKind { Workspace, Host, Interface, Router, Device };
 class CoreRepository final {
@@ -28,6 +29,9 @@ class CoreRepository final {
     Status bindDevice(const QUuid &workspace, const QUuid &device, bool linked = true);
     Result<QVector<QUuid>> linkedRouters(const QUuid &workspace);
     Result<QVector<QUuid>> linkedDevices(const QUuid &workspace);
+    Result<QVector<LanDevice>> linkedDeviceProfiles(const QUuid &workspace);
+    Result<QVector<LanDeviceRecord>> lanDevices(const QUuid &workspace);
+    Result<LanDeviceRecord> observeDevice(LanDeviceObservation observation, const QUuid &preferred = {});
     Status remove(EntityKind kind, const QUuid &id);
     Status append(const WorkspaceObservation &value);
     Result<QVector<WorkspaceObservation>> workspaceHistory(const QUuid &workspace, int limit = 100);
