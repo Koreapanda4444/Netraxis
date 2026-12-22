@@ -81,6 +81,7 @@ Result<QVector<Observation<WiFiObservation>>> LinuxPlatform::wifi(const TaskCont
         std::optional<ErrorCode> partial;
         auto frequency = nativeValue<quint32>(netlinkAttributeValue(attrs.value(), NL80211_ATTR_WIPHY_FREQ));
         if (frequency) {
+            value.frequencyMHz = *frequency;
             if (*frequency == 2484)
                 value.channel = 14;
             else if (*frequency >= 2412 && *frequency <= 2472)

@@ -41,7 +41,7 @@ add_library(netraxis_storage STATIC src/storage/DeviceRepository.cpp src/storage
 target_link_libraries(netraxis_storage PUBLIC netraxis_core Qt6::Sql)
 add_library(netraxis_workspaces STATIC src/workspaces/NetworkFingerprintBuilder.cpp src/workspaces/FingerprintScore.cpp src/workspaces/WorkspaceRegistry.cpp src/workspaces/NetworkTransitionTracker.cpp src/workspaces/NetworkTransitionTracker.h src/workspaces/WorkspaceMatcher.cpp src/workspaces/WorkspaceSession.cpp src/workspaces/WorkspaceSession.h)
 target_link_libraries(netraxis_workspaces PUBLIC netraxis_platform netraxis_storage)
-add_library(netraxis_lan STATIC src/lan/LanAccess.cpp src/lan/LanCollector.cpp src/lan/DeviceRegistry.cpp src/lan/DeviceReachability.cpp src/lan/DhcpEvidence.cpp)
+add_library(netraxis_lan STATIC src/lan/LanAccess.cpp src/lan/LanCollector.cpp src/lan/DeviceRegistry.cpp src/lan/DeviceReachability.cpp src/lan/DhcpEvidence.cpp src/lan/WiFiOverview.cpp)
 target_link_libraries(netraxis_lan PUBLIC netraxis_workspaces)
 add_library(netraxis_ui STATIC src/ui/MainWindow.cpp src/ui/MainWindow.h src/ui/StatusSurface.cpp src/ui/StatusSurface.h src/ui/WorkspacePage.cpp src/ui/WorkspacePage.h src/ui/StorageControls.cpp src/ui/StorageControls.h src/ui/PlatformStatusPage.cpp src/ui/PlatformStatusPage.h)
 target_link_libraries(netraxis_ui PUBLIC netraxis_core netraxis_storage netraxis_platform netraxis_workspaces netraxis_routers Qt6::Widgets)

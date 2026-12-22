@@ -38,8 +38,13 @@ Result<QVector<Observation<WiFiObservation>>> MacPlatform::wifi(const TaskContex
                 if (signal >= -200 && signal < 0)
                     value.signalDbm = int(signal);
                 CWChannel *channel = nic.wlanChannel;
-                if (channel)
+                if (channel) {
                     value.channel = quint32(channel.channelNumber);
+                    if (channel.channelBand == kCWChannelBand2GHz && *value.channel <= 14)
+                        value.frequencyMHz = *value.channel == 14 ? 2484 : 2407 + 5 * *value.channel;
+                    else if (channel.channelBand == kCWChannelBand5GHz)
+                        value.frequencyMHz = 5000 + 5 * *value.channel;
+                }
                 auto rate = nic.transmitRate;
                 if (std::isfinite(rate) && rate > 0 && rate < 1000000)
                     value.transmitBitsPerSecond = quint64(rate * 1000000.0);

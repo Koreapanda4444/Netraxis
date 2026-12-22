@@ -70,6 +70,28 @@ Result<QVector<Observation<WiFiObservation>>> WindowsPlatform::wifi(const TaskCo
             if (data)
                 WlanFreeMemory(data);
         }
+        // Read the existing WLAN BSS cache only; never start a radio scan.
+        if (value.bssid.size() == 6) {
+            WLAN_BSS_LIST *cached = nullptr;
+            auto bssCode = WlanGetNetworkBssList(handle, &nic.InterfaceGuid, nullptr, dot11_BSS_type_any,
+                                                 FALSE, nullptr, &cached);
+            if (bssCode == ERROR_SUCCESS && cached) {
+                auto available = cached->dwTotalSize >= offsetof(WLAN_BSS_LIST, wlanBssEntries)
+                                     ? (cached->dwTotalSize - offsetof(WLAN_BSS_LIST, wlanBssEntries)) /
+                                           sizeof(WLAN_BSS_ENTRY)
+                                     : 0;
+                for (DWORD n = 0; n < qMin<DWORD>(cached->dwNumberOfItems, available); ++n) {
+                    const auto &entry = cached->wlanBssEntries[n];
+                    if (QByteArray(reinterpret_cast<const char *>(entry.dot11Bssid), 6) == value.bssid &&
+                        entry.ulChCenterFrequency >= 2000000 && entry.ulChCenterFrequency <= 7200000) {
+                        value.frequencyMHz = entry.ulChCenterFrequency / 1000;
+                        break;
+                    }
+                }
+            }
+            if (cached)
+                WlanFreeMemory(cached);
+        }
         result.push_back(nativeObservation(value, descriptor(), "wifi/" + value.nativeInterfaceId,
                                            "Windows.WlanQueryInterface", partial));
     }
