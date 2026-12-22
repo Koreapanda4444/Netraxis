@@ -2,6 +2,10 @@
 #include "MacNative.h"
 namespace netraxis {
 FeatureState MacPlatform::featureState(PlatformFeature feature) const {
+    if (feature == PlatformFeature::Neighbors)
+        return {Availability::ReadOnly, Verification::Unverified,
+                "Native ARP/NDP cache; macOS may redact hardware addresses under its privacy or entitlement "
+                "policy."};
     if (feature == PlatformFeature::Events)
         return {Availability::ReadOnly, Verification::Unverified,
                 "SystemConfiguration interface, service, resolver and location notifications."};

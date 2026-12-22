@@ -17,6 +17,7 @@ class MacPlatform final : public PortableNetworkPlatform {
                                               const TaskContext &context) override;
     Status apply(const PlatformChange &change, const PrivilegePermit &permit,
                  const TaskContext &context) override;
+    Result<QVector<Observation<NeighborRecord>>> neighbors(const TaskContext &context) override;
     FeatureState featureState(PlatformFeature feature) const override;
 
   private:
