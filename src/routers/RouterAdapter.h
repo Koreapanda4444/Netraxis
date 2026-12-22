@@ -14,6 +14,7 @@ struct AdapterDescriptor {
 };
 struct RouterIdentity {
     QString manufacturer, model, operatingSystem, firmware, protocol;
+    QVersionNumber operatingSystemVersion;
     std::optional<Evidence> evidence;
     Status validate(const QUuid &router) const;
 };

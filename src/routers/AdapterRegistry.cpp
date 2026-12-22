@@ -1,4 +1,5 @@
 #include "AdapterRegistry.h"
+#include "RouterProbe.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -13,6 +14,40 @@ class ManualAdapter final : public IRouterAdapter {
   public:
     AdapterDescriptor descriptor() const override {
         return {"manual", "Configured HTTP endpoint", "1.0.0", {"http", "https"}, -100};
+    }
+    Result<RouterProbeReport> probe(const RouterCall &call, const TaskContext &task) override {
+        auto valid = validateRouterCall(call);
+        if (!valid)
+            return Result<RouterProbeReport>::failure(valid.error());
+        auto observed = observeConfiguredEndpoint(call.profile.endpoint, task);
+        if (!observed)
+            return Result<RouterProbeReport>::failure(observed.error());
+        RouterProbeReport report;
+        report.identity.protocol = observed.value().protocol;
+        report.checkedAt = observed.value().checkedAt;
+        report.httpStatus = observed.value().httpStatus;
+        report.revision = "manual-http-v1";
+        report.transportDetail = "The exact configured endpoint returned HTTP " +
+                                 QString::number(report.httpStatus) +
+                                 ". Manufacturer, API support and authentication remain unverified.";
+        report.capabilities =
+            unknownRouterCapabilities("No documented device API has reported this feature.");
+        auto &connectivity = report.capabilities[0];
+        connectivity.state = {
+            Availability::ReadOnly, Verification::Healthy,
+            "An HTTP response was observed; this does not verify router identity or management permissions."};
+        connectivity.canRead = true;
+        connectivity.evidence = Evidence{QUuid::createUuid(),
+                                         call.profile.id,
+                                         EvidenceKind::Observed,
+                                         "Netraxis.ConfiguredEndpoint.HTTP",
+                                         "Configured endpoint",
+                                         report.checkedAt,
+                                         {},
+                                         30000,
+                                         Availability::ReadOnly,
+                                         {}};
+        return Result<RouterProbeReport>::success(report);
     }
 };
 Error invalidPlugin(const QString &reason) {
