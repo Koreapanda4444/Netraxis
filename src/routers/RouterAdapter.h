@@ -1,0 +1,60 @@
+#pragma once
+#include "lan/LanAccess.h"
+#include "platform/base/CredentialStore.h"
+#include <QJsonObject>
+#include <QtPlugin>
+namespace netraxis {
+struct AdapterDescriptor {
+    QString id, name, version;
+    QStringList protocols;
+    int priority = 0;
+    Status validate() const;
+};
+struct RouterIdentity {
+    QString manufacturer, model, operatingSystem, firmware, protocol;
+    std::optional<Evidence> evidence;
+    Status validate(const QUuid &router) const;
+};
+struct RouterCall {
+    RouterProfile profile;
+    WorkspaceContext workspace;
+    LanPermit permit;
+    QUuid linkedWorkspace;
+    quint64 sessionEpoch = 0;
+    QString firmware;
+};
+struct RouterSession {
+    QUuid id, routerId;
+    QString principal;
+    bool administrator = false;
+    QDateTime expiresAt;
+};
+struct RouterWriteRequest {
+    QString resource, schemaId;
+    QJsonObject values;
+    QUuid approvalId;
+};
+struct RouterProbeReport {
+    RouterIdentity identity;
+    QDateTime checkedAt;
+    QJsonObject reportedCapabilities;
+};
+Status validateRouterCall(const RouterCall &call);
+// Providers run outside the UI thread under their registry gate. They must honor cancellation,
+// bound replies and use only documented operations against the explicitly configured endpoint.
+// SecretValue remains caller-owned; authenticate must not persist plaintext credentials.
+class IRouterAdapter {
+  public:
+    virtual ~IRouterAdapter() = default;
+    virtual AdapterDescriptor descriptor() const = 0;
+    virtual Result<RouterIdentity> identity(const RouterCall &, const TaskContext &);
+    virtual Result<RouterSession> authenticate(const RouterCall &, const SecretValue &, const TaskContext &);
+    virtual Result<QVector<QJsonObject>> list(const RouterCall &, const QString &resource,
+                                              const TaskContext &);
+    virtual Result<QJsonObject> read(const RouterCall &, const QString &resource, const TaskContext &);
+    virtual Result<QJsonObject> write(const RouterCall &, const RouterWriteRequest &, const TaskContext &);
+    virtual Result<RouterProbeReport> probe(const RouterCall &, const TaskContext &);
+};
+} // namespace netraxis
+#define NetraxisRouterAdapterIID "io.netraxis.RouterAdapter/1.0"
+Q_DECLARE_INTERFACE(netraxis::IRouterAdapter, NetraxisRouterAdapterIID)

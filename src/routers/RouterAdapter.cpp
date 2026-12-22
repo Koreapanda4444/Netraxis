@@ -1,0 +1,81 @@
+#include "RouterAdapter.h"
+#include <QRegularExpression>
+namespace netraxis {
+namespace {
+Error unsupported() {
+    return {ErrorCode::Unsupported, "This adapter does not implement the requested operation.", false,
+            "router_adapter"};
+}
+} // namespace
+Status AdapterDescriptor::validate() const {
+    static const QRegularExpression idPattern("^[a-z][a-z0-9._-]{0,63}$");
+    if (!idPattern.match(id).hasMatch() || name.trimmed().isEmpty() || name.size() > 160 ||
+        version.isEmpty() || version.size() > 64 || protocols.isEmpty() || protocols.size() > 16 ||
+        priority < -100 || priority > 100)
+        return Status::failure(
+            {ErrorCode::InvalidInput, "Invalid router adapter descriptor.", false, "router_adapter"});
+    for (const auto &protocol : protocols)
+        if (!idPattern.match(protocol).hasMatch())
+            return Status::failure({ErrorCode::InvalidInput, "Invalid router adapter protocol identifier.",
+                                    false, "router_adapter"});
+    return success();
+}
+Status RouterIdentity::validate(const QUuid &router) const {
+    for (const auto &value : {manufacturer, model, operatingSystem, firmware, protocol})
+        if (value.size() > 256)
+            return Status::failure({ErrorCode::InvalidInput, "Router identity exceeds its field limit.",
+                                    false, "router_adapter"});
+    if (evidence) {
+        auto valid = evidence->validate();
+        if (!valid)
+            return valid;
+        if (evidence->subjectId != router || evidence->kind != EvidenceKind::DeviceReported)
+            return Status::failure({ErrorCode::Conflict,
+                                    "Router identity requires a report from the selected router.", false,
+                                    "router_adapter"});
+    } else if (!manufacturer.isEmpty() || !model.isEmpty() || !operatingSystem.isEmpty() ||
+               !firmware.isEmpty())
+        return Status::failure({ErrorCode::InvalidInput, "Unreported router identity must remain unverified.",
+                                false, "router_adapter"});
+    return success();
+}
+Status validateRouterCall(const RouterCall &call) {
+    auto valid = call.profile.validate();
+    if (!valid)
+        return valid;
+    valid = call.permit.check(call.workspace);
+    if (!valid)
+        return valid;
+    if (call.linkedWorkspace != call.workspace.workspaceId || call.linkedWorkspace.isNull() ||
+        call.firmware.size() > 256)
+        return Status::failure({ErrorCode::Conflict, "The router is not linked to the active workspace.",
+                                false, "router_adapter"});
+    auto address = IpAddress::parse(call.profile.endpoint.host());
+    if (!address || !call.permit.scope().contains(address.value()))
+        return Status::failure(
+            {ErrorCode::Unsupported,
+             "Diagnostics require a numeric router endpoint inside the authorized LAN subnet.", false,
+             "router_adapter"});
+    return success();
+}
+Result<RouterIdentity> IRouterAdapter::identity(const RouterCall &, const TaskContext &) {
+    return Result<RouterIdentity>::failure(unsupported());
+}
+Result<RouterSession> IRouterAdapter::authenticate(const RouterCall &, const SecretValue &,
+                                                   const TaskContext &) {
+    return Result<RouterSession>::failure(unsupported());
+}
+Result<QVector<QJsonObject>> IRouterAdapter::list(const RouterCall &, const QString &, const TaskContext &) {
+    return Result<QVector<QJsonObject>>::failure(unsupported());
+}
+Result<QJsonObject> IRouterAdapter::read(const RouterCall &, const QString &, const TaskContext &) {
+    return Result<QJsonObject>::failure(unsupported());
+}
+Result<QJsonObject> IRouterAdapter::write(const RouterCall &, const RouterWriteRequest &,
+                                          const TaskContext &) {
+    return Result<QJsonObject>::failure(unsupported());
+}
+Result<RouterProbeReport> IRouterAdapter::probe(const RouterCall &, const TaskContext &) {
+    return Result<RouterProbeReport>::failure(unsupported());
+}
+} // namespace netraxis
