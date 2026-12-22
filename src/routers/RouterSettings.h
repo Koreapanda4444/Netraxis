@@ -31,3 +31,5 @@ struct RouterSettingSchema {
 };
 Result<QJsonObject> validateRouterSettings(const RouterSettingSchema &schema, const QJsonObject &values);
 } // namespace netraxis
+
+Q_DECLARE_METATYPE(netraxis::RouterSettingSchema)
