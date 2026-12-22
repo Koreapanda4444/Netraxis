@@ -44,7 +44,8 @@ Result<EchoSample> nativeEcho(const IpAddress &source, const IpAddress &destinat
             {ErrorCode::InvalidInput,
              "A bounded echo request requires matching source/destination families and an interface.", false,
              "native_echo"});
-    timeoutMs = int(qMin<qint64>(timeoutMs, context.remainingTimeMs()));
+    if (context.remainingTimeMs() >= 0)
+        timeoutMs = int(qMin<qint64>(timeoutMs, context.remainingTimeMs()));
     if (timeoutMs < 1)
         return Result<EchoSample>::failure(
             {ErrorCode::Timeout, "The echo deadline expired.", true, "native_echo"});
@@ -109,7 +110,7 @@ Result<EchoSample> nativeEcho(const IpAddress &source, const IpAddress &destinat
     return ready ? Result<EchoSample>::success(sample) : Result<EchoSample>::failure(ready.error());
 #else
     const bool v4 = source.isV4();
-    int fd = ::socket(v4 ? AF_INET : AF_INET6, SOCK_DGRAM, v4 ? IPPROTO_ICMP : IPPROTO_ICMPV6);
+    int fd = ::socket(v4 ? AF_INET : AF_INET6, SOCK_DGRAM, v4 ? int(IPPROTO_ICMP) : int(IPPROTO_ICMPV6));
     if (fd < 0)
         return Result<EchoSample>::failure(echoError("Open datagram ICMP socket", errno));
     struct Socket {

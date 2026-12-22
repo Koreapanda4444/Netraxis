@@ -24,7 +24,6 @@ Result<LanCollection> LanCollector::collect(const PlatformSnapshot &snapshot, co
             {ErrorCode::Conflict, "The native LAN inventory is stale. Refresh it before collecting devices.",
              true, "lan_collector"});
     QMap<QString, LanDeviceObservation> merged;
-    QMap<QString, QSet<QString>> addressOwners;
     auto append = [&](std::optional<IpAddress> address, QByteArray hardware, DeviceEvidenceKind kind,
                       const QString &state, Evidence evidence, bool local) -> Status {
         auto ready = context.check();
@@ -72,7 +71,6 @@ Result<LanCollection> LanCollector::collect(const PlatformSnapshot &snapshot, co
             device.presence = DevicePresence::Reachable;
         if (evidence.errorCode)
             result.state.verification = Verification::Degraded;
-        addressOwners[unscopedAddress(*address)].insert(key);
         return success();
     };
     if (snapshot.neighbors.observations) {
@@ -113,21 +111,66 @@ Result<LanCollection> LanCollector::collect(const PlatformSnapshot &snapshot, co
                             }
                         }
             }
-    for (auto it = addressOwners.cbegin(); it != addressOwners.cend(); ++it)
-        if (it.value().size() > 1)
-            for (const auto &key : it.value()) {
-                auto &device = merged[key];
-                device.identityConflict = true;
-                device.presence = DevicePresence::Unknown;
-                device.notes << "Conflicting identities were observed for " + it.key() +
-                                    ". Address ownership is unresolved.";
-            }
     for (const auto &device : merged) {
         auto valid = device.validate();
         if (!valid)
             return Result<LanCollection>::failure(valid.error());
         result.devices.push_back(device);
     }
-    return Result<LanCollection>::success(result);
+    return normalizeDeviceIdentities(std::move(result));
+}
+Result<LanCollection> normalizeDeviceIdentities(LanCollection collection) {
+    QMap<QString, QSet<QString>> known;
+    for (const auto &device : collection.devices)
+        if (!device.hardwareAddress.isEmpty())
+            for (const auto &fact : device.addresses)
+                if (fact.address)
+                    known[unscopedAddress(*fact.address)].insert(device.identityKey);
+    QSet<QString> removed;
+    for (const auto &provisional : collection.devices) {
+        if (!provisional.hardwareAddress.isEmpty() || provisional.addresses.isEmpty() ||
+            !provisional.addresses.first().address)
+            continue;
+        const auto candidates = known.value(unscopedAddress(*provisional.addresses.first().address));
+        if (candidates.size() != 1)
+            continue;
+        for (auto &device : collection.devices)
+            if (device.identityKey == *candidates.cbegin()) {
+                for (const auto &fact : provisional.addresses) {
+                    bool duplicate = false;
+                    for (const auto &old : device.addresses)
+                        duplicate |= old.address == fact.address && old.kind == fact.kind &&
+                                     old.evidence.source == fact.evidence.source;
+                    if (!duplicate && device.addresses.size() < 64)
+                        device.addresses.push_back(fact);
+                }
+                device.localHost |= provisional.localHost;
+                if (provisional.presence == DevicePresence::Reachable)
+                    device.presence = DevicePresence::Reachable;
+                removed.insert(provisional.identityKey);
+                break;
+            }
+    }
+    collection.devices.removeIf([&](const auto &device) { return removed.contains(device.identityKey); });
+    QMap<QString, QSet<QString>> owners;
+    for (const auto &device : collection.devices)
+        for (const auto &fact : device.addresses)
+            if (fact.address)
+                owners[unscopedAddress(*fact.address)].insert(device.identityKey);
+    for (auto &device : collection.devices) {
+        for (const auto &fact : device.addresses)
+            if (fact.address && owners.value(unscopedAddress(*fact.address)).size() > 1) {
+                device.identityConflict = true;
+                device.presence = DevicePresence::Unknown;
+                auto note = "Conflicting identities were observed for " + unscopedAddress(*fact.address) +
+                            ". Address ownership is unresolved.";
+                if (!device.notes.contains(note) && device.notes.size() < 32)
+                    device.notes << note;
+            }
+        auto valid = device.validate();
+        if (!valid)
+            return Result<LanCollection>::failure(valid.error());
+    }
+    return Result<LanCollection>::success(std::move(collection));
 }
 } // namespace netraxis

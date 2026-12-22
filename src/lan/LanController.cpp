@@ -17,10 +17,13 @@ LanController::LanController(TaskManager &tasks, WorkspaceSession &session, QObj
                     message_ = merged.error().message;
                 else {
                     collection_ = merged.value().collection;
+                    auto persisted = saveSnapshot("collected");
                     message_ = QString("%1 observed devices; %2. %3")
                                    .arg(collection_->devices.size())
                                    .arg(verificationLabel(collection_->state.verification),
                                         (collection_->limitations + merged.value().issues).join(" "));
+                    if (!persisted)
+                        message_ += " " + persisted.error().message;
                 }
             }
             emit changed();
@@ -33,7 +36,20 @@ LanController::LanController(TaskManager &tasks, WorkspaceSession &session, QObj
                 if (!matches(measured.context) || !authorized())
                     return;
                 echo_ = measured;
-                message_ = measured.sample.detail;
+                auto persisted =
+                    repository_
+                        ? repository_->append(DeviceEchoObservation{
+                              measured.context.workspaceId, measured.deviceId,
+                              measured.context.environmentSignature, measured.address, measured.sample})
+                        : Status::failure(
+                              {ErrorCode::Storage, "LAN storage is unavailable.", false, "lan_controller"});
+                if (persisted && measured.sample.outcome == EchoOutcome::Responded && collection_)
+                    for (auto &device : collection_->devices)
+                        if (device.deviceId == measured.deviceId) {
+                            device.observedAt = measured.sample.measuredAt;
+                            device.presence = DevicePresence::Reachable;
+                        }
+                message_ = measured.sample.detail + (persisted ? QString() : " " + persisted.error().message);
             }
             emit changed();
         }
@@ -71,8 +87,11 @@ void LanController::selectionChanged() {
     if (!current || !active_ || active_->workspaceId != current.value().workspaceId ||
         active_->environmentSignature != current.value().environmentSignature ||
         active_->generation != current.value().generation) {
+        auto persisted = saveSnapshot("context_invalidated");
         reset(current ? "The network context changed. Authorize a LAN scope for this connection."
                       : session_.selection().reason);
+        if (!persisted)
+            message_ += " " + persisted.error().message;
         snapshot_.reset();
     }
     active_ = current ? std::optional(current.value()) : std::nullopt;
@@ -123,7 +142,10 @@ Status LanController::authorize(const LanScope &scope, bool confirmed) {
     return success();
 }
 void LanController::revoke() {
+    auto persisted = saveSnapshot("stopped");
     reset("LAN observation stopped. Saved profiles and history remain available.");
+    if (!persisted)
+        message_ += " " + persisted.error().message;
     emit changed();
 }
 void LanController::refresh() {
@@ -202,5 +224,13 @@ void LanController::probe(const QUuid &deviceId, const IpAddress &address) {
     } else
         message_ = job.error().message;
     emit changed();
+}
+Status LanController::saveSnapshot(const QString &event) {
+    if (!repository_ || paused_ || !collection_)
+        return success();
+    return repository_->append(
+        LanWorkspaceSnapshot{collection_->context.workspaceId, collection_->scope.interfaceId,
+                             collection_->context.environmentSignature, collection_->scope.key(), event,
+                             collection_->capturedAt, QDateTime::currentDateTimeUtc(), collection_->devices});
 }
 } // namespace netraxis

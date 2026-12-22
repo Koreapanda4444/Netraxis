@@ -43,10 +43,14 @@ Result<LanCollection> mergeReportedLeases(LanCollection collection, const QVecto
             collection.devices.push_back(device);
             found = std::prev(collection.devices.end());
         }
-        if (found->addresses.size() < 64)
+        bool duplicate = false;
+        for (const auto &fact : found->addresses)
+            duplicate |= fact.address == lease.address && fact.kind == DeviceEvidenceKind::RouterDhcp &&
+                         fact.evidence.source == lease.evidence.source;
+        if (!duplicate && found->addresses.size() < 64)
             found->addresses.push_back(
                 {lease.address, DeviceEvidenceKind::RouterDhcp, "router-reported lease", lease.evidence});
     }
-    return Result<LanCollection>::success(collection);
+    return normalizeDeviceIdentities(std::move(collection));
 }
 } // namespace netraxis

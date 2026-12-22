@@ -144,6 +144,13 @@ Result<LanDeviceRecord> CoreRepository::observeDevice(LanDeviceObservation obser
         q.addBindValue(QString::fromUtf8(payload));
         if (!q.exec())
             return Status::failure(storageError("Save LAN identity"));
+        if (payload != previousPayload) {
+            auto history = appendLanObservation(
+                observation.workspaceId, device, "device", observation.observedAt,
+                {{"type", "lan_device"}, {"version", 1}, {"value", observation.toJson()}});
+            if (!history)
+                return history;
+        }
         output =
             LanDeviceRecord{profile, observation.workspaceId, first, observation.observedAt, observation};
         return success();
@@ -245,5 +252,65 @@ Status CoreRepository::saveDevicePreferences(const DevicePreferences &value) {
     q.addBindValue(int(value.category));
     q.addBindValue(value.favorite ? 1 : 0);
     return q.exec() ? success() : Status::failure(storageError("Save device preferences"));
+}
+} // namespace netraxis
+namespace netraxis {
+Status CoreRepository::append(const LanWorkspaceSnapshot &snapshot) {
+    auto valid = snapshot.validate();
+    if (!valid)
+        return valid;
+    return store_.savepoint([&] {
+        return appendLanObservation(snapshot.workspaceId, {}, "snapshot", snapshot.recordedAt,
+                                    snapshot.toJson());
+    });
+}
+Status CoreRepository::append(const DeviceEchoObservation &observation) {
+    auto valid = observation.validate();
+    if (!valid)
+        return valid;
+    auto records = lanDevices(observation.workspaceId);
+    if (!records)
+        return Status::failure(records.error());
+    auto found = std::find_if(records.value().cbegin(), records.value().cend(),
+                              [&](const auto &record) { return record.profile.id == observation.deviceId; });
+    if (found == records.value().cend() || found->latest.identityConflict ||
+        found->lastSeen > observation.sample.measuredAt)
+        return Status::failure({ErrorCode::Conflict,
+                                "The selected device observation changed before the echo completed.", false,
+                                "device_repository"});
+    bool known = false;
+    for (const auto &fact : found->latest.addresses)
+        known |= fact.address && *fact.address == *observation.address;
+    if (!known)
+        return Status::failure({ErrorCode::Conflict,
+                                "The measured address is no longer observed for this device.", false,
+                                "device_repository"});
+    return store_.savepoint([&]() -> Status {
+        auto saved = appendLanObservation(observation.workspaceId, observation.deviceId, "reachability",
+                                          observation.sample.measuredAt, observation.toJson());
+        if (!saved || observation.sample.outcome != EchoOutcome::Responded)
+            return saved;
+        auto latest = found->latest;
+        latest.observedAt = observation.sample.measuredAt;
+        latest.presence = DevicePresence::Reachable;
+        Evidence evidence{QUuid::createUuid(),
+                          observation.deviceId,
+                          EvidenceKind::Observed,
+                          observation.sample.source,
+                          "Selected device echo",
+                          observation.sample.measuredAt,
+                          {},
+                          5000,
+                          Availability::ReadOnly,
+                          {}};
+        latest.addresses.removeIf(
+            [](const auto &fact) { return fact.kind == DeviceEvidenceKind::EchoReply; });
+        if (latest.addresses.size() >= 64)
+            latest.addresses.removeLast();
+        latest.addresses.push_back(
+            {observation.address, DeviceEvidenceKind::EchoReply, "echo reply", evidence});
+        auto updated = observeDevice(latest, observation.deviceId);
+        return updated ? success() : Status::failure(updated.error());
+    });
 }
 } // namespace netraxis

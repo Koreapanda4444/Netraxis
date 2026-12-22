@@ -24,6 +24,9 @@ Set `CMAKE_PREFIX_PATH` to your Qt installation if needed. Run `build/release/ne
 - Remember observed networks using SSID/BSSID, gateway MAC/IP, DHCP server and subnet evidence. Inspect match scores and reasons; weak, conflicting or overlapping matches require an explicit choice.
 - Suspend workspace selection during network changes and expire stale observations. Manual choices are bound to the observed connection and never approve network configuration changes.
 - Register router/device profiles, link them to multiple workspaces and inspect connection/selection history. Forgetting a network removes its recognition profile; history follows the observation retention policy.
+- Authorize one directly connected LAN subnet for ten minutes, with bounded passive ARP/NDP and local DHCP observations. Browse, sort and filter durable device profiles, aliases, categories, favorites and address history. Network changes revoke observation consent and discard pending results.
+- Check one recently observed device with one source-bound native echo. No reply remains inconclusive; saved reservations and cached leases never prove that a client is online. LAN snapshots and reachability history follow retention and workspace deletion.
+- Inspect current Wi-Fi SSID/BSSID, reported frequency/channel, signal and native link rates. AP identity and mesh membership require explicit device reports. Router DHCP lease and reservation models remain separate from this computer’s DHCP settings.
 - Retain observation history by age and storage budget while preserving saved profiles. Run cleanup manually or every 15 minutes.
 - Delete saved network data and migration backups after an explicit confirmation.
 - Configure task concurrency, operation timeouts, retention and event log level; check application storage from Diagnostics.
@@ -34,7 +37,7 @@ Set `CMAKE_PREFIX_PATH` to your Qt installation if needed. Run `build/release/ne
 | --- | --- | --- |
 | Windows | Interfaces, addresses, routes, DNS, DHCP client data, neighbors, current Wi-Fi, TCP/UDP ownership, firewall profiles/rules, counters | Permanent manual addresses, active manual routes/metrics, IPv4 DNS overrides, Netraxis-owned firewall rules |
 | Linux | Interfaces, addresses, routes/policy, resolver state, service ownership, neighbors, current Wi-Fi, permitted process sockets, nftables inventory, counters | Permanent static addresses/main-table routes on unmanaged interfaces; active IPv4 DNS through NetworkManager 1.42+; atomic replacement of Netraxis-owned nftables tables |
-| macOS | Interfaces, addresses, routes, network services, service/global DNS, proxy, permitted process sockets, current Wi-Fi, 64-bit counters | Existing manual IPv4 and custom DNS settings on a current Ethernet/Wi-Fi service UUID; Keychain credential provider |
+| macOS | Interfaces, addresses, routes, network services, service/global DNS, proxy, permitted ARP/NDP caches and process sockets, current Wi-Fi, 64-bit counters | Existing manual IPv4 and custom DNS settings on a current Ethernet/Wi-Fi service UUID; Keychain credential provider |
 
 Configuration APIs capture restorable state, require separate approval for change and recovery, reject stale plans and report recovery failure. System network writes require administrator permission; the application never elevates itself. These backend operations are not yet exposed as editing controls in the shared status page. Windows and Linux address/route operations change active state rather than promising persistent profiles. macOS uses locked SystemConfiguration preferences and commits supported changes persistently.
 

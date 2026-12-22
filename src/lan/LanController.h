@@ -32,6 +32,7 @@ class LanController final : public QObject {
     void reset(const QString &reason);
     bool matches(const WorkspaceContext &context) const;
     void collect(bool requested);
+    Status saveSnapshot(const QString &event);
     TaskManager &tasks_;
     WorkspaceSession &session_;
     CoreRepository *repository_ = nullptr;

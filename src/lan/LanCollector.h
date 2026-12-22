@@ -10,6 +10,7 @@ struct LanCollection {
     FeatureState state;
     QStringList limitations;
 };
+Result<LanCollection> normalizeDeviceIdentities(LanCollection collection);
 class LanCollector final {
   public:
     static Result<LanCollection> collect(const PlatformSnapshot &snapshot, const LanPermit &permit,

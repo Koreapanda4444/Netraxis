@@ -5,6 +5,7 @@
 #include "domain/WorkspaceFingerprint.h"
 #include "domain/WorkspaceObservation.h"
 #include "domain/LanModels.h"
+#include "domain/LanSnapshot.h"
 namespace netraxis {
 enum class EntityKind { Workspace, Host, Interface, Router, Device };
 class CoreRepository final {
@@ -36,6 +37,8 @@ class CoreRepository final {
                                                         int limit = 100);
     Result<DevicePreferences> devicePreferences(const QUuid &device);
     Status saveDevicePreferences(const DevicePreferences &value);
+    Status append(const LanWorkspaceSnapshot &snapshot);
+    Status append(const DeviceEchoObservation &observation);
     Status remove(EntityKind kind, const QUuid &id);
     Status append(const WorkspaceObservation &value);
     Result<QVector<WorkspaceObservation>> workspaceHistory(const QUuid &workspace, int limit = 100);
