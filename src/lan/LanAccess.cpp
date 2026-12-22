@@ -17,8 +17,17 @@ QString LanScope::key() const {
     return interfaceId.toString(QUuid::WithoutBraces) + "/" + (subnet ? subnet->text() : QString());
 }
 bool LanScope::contains(const IpAddress &address) const {
-    return subnet && subnet->contains(address) && !address.native().isNull() &&
-           !address.native().isMulticast() && !address.native().isLoopback();
+    if (!subnet || !subnet->contains(address) || address.native().isNull() ||
+        address.native().isMulticast() || address.native().isLoopback())
+        return false;
+    if (address.isV4() && subnet->prefix() <= 30) {
+        auto ip = address.native().toIPv4Address();
+        auto network = subnet->network().native().toIPv4Address();
+        auto mask = 0xffffffffu << (32 - subnet->prefix());
+        if (ip == network || ip == (network | ~mask))
+            return false;
+    }
+    return true;
 }
 Status LanPermit::check(const WorkspaceContext &current) const {
     if (expires_.hasExpired() || current.workspaceId != context_.workspaceId ||
