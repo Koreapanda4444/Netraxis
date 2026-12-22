@@ -71,6 +71,13 @@ bool LanController::authorized() const {
     auto current = session_.currentContext();
     return !paused_ && permit_ && current && bool(permit_->check(current.value()));
 }
+Result<LanPermit> LanController::authorizedPermit() const {
+    if (!authorized())
+        return Result<LanPermit>::failure({ErrorCode::Conflict,
+                                           "The LAN authorization expired or the connection changed.", false,
+                                           "lan_controller"});
+    return Result<LanPermit>::success(*permit_);
+}
 void LanController::reset(const QString &reason) {
     if (collectionTask_)
         tasks_.cancel(collectionTask_);

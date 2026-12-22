@@ -23,6 +23,7 @@ class LanController final : public QObject {
     const std::optional<DeviceEchoResult> &lastEcho() const { return echo_; }
     const QString &message() const { return message_; }
     bool authorized() const;
+    Result<LanPermit> authorizedPermit() const;
   signals:
     void changed();
     void platformRefreshRequested();
