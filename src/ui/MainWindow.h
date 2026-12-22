@@ -9,6 +9,8 @@ class CoreRepository;
 class WorkspacePage;
 class WorkspaceSession;
 class StorageControls;
+class LanController;
+class DevicesPage;
 class MainWindow final : public QMainWindow {
     Q_OBJECT
   public:
@@ -33,6 +35,8 @@ class MainWindow final : public QMainWindow {
     StorageControls *storage_ = nullptr;
     WorkspaceSession *workspaceSession_ = nullptr;
     WorkspacePage *workspaces_ = nullptr;
+    LanController *lan_ = nullptr;
+    DevicesPage *devices_ = nullptr;
     QLabel *diagnosticResult_ = nullptr;
     quint64 diagnosticTask_ = 0;
 };

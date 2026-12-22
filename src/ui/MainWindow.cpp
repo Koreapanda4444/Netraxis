@@ -3,6 +3,7 @@
 #include "StatusSurface.h"
 #include "StorageControls.h"
 #include "WorkspacePage.h"
+#include "DevicesPage.h"
 #include "core/Paths.h"
 #include "platform/SystemInfo.h"
 #include <QCloseEvent>
@@ -41,16 +42,12 @@ MainWindow::MainWindow(TaskManager &tasks, SettingsStore &store, RuntimeSettings
             page->refresh();
     });
     pages->addWidget(workspaces_);
-    for (auto text : {tr("Device collection has not run.")}) {
-        auto *page = new QWidget;
-        auto *layout = new QVBoxLayout(page);
-        layout->addWidget(new QLabel(text, page));
-        layout->addWidget(new StatusSurface({Availability::Unsupported, Verification::Unverified,
-                                             tr("Collection is unavailable in this build.")},
-                                            page));
-        layout->addStretch();
-        pages->addWidget(page);
-    }
+    lan_ = new LanController(tasks_, *workspaceSession_, this);
+    devices_ = new DevicesPage(*lan_);
+    auto *platformPage = findChild<PlatformStatusPage *>();
+    connect(platformPage, &PlatformStatusPage::snapshotAvailable, lan_, &LanController::observe);
+    connect(lan_, &LanController::platformRefreshRequested, platformPage, &PlatformStatusPage::refresh);
+    pages->addWidget(devices_);
     pages->addWidget(diagnostics());
     pages->addWidget(settingsPage());
     split->setStretchFactor(1, 1);
@@ -187,6 +184,9 @@ QWidget *MainWindow::settingsPage() {
     form->addRow(storage_);
     connect(storage_, &StorageControls::busyChanged, workspaces_, &QWidget::setDisabled);
     connect(storage_, &StorageControls::busyChanged, workspaceSession_, &WorkspaceSession::setPaused);
+    connect(storage_, &StorageControls::busyChanged, lan_, &LanController::setPaused);
+    connect(storage_, &StorageControls::busyChanged, devices_, &QWidget::setDisabled);
+    connect(storage_, &StorageControls::dataChanged, devices_, &DevicesPage::reload);
     connect(storage_, &StorageControls::dataChanged, workspaces_, &WorkspacePage::reload);
     connect(storage_, &StorageControls::dataDeleted, this, &MainWindow::dataDeleted);
     auto *scroll = new QScrollArea;
@@ -198,6 +198,7 @@ void MainWindow::setDatabasePath(const QString &path) { storage_->setDatabasePat
 void MainWindow::setRepository(CoreRepository *repository) {
     workspaceSession_->setRepository(repository);
     workspaces_->setRepository(repository);
+    lan_->setRepository(repository);
 }
 void MainWindow::showError(const Error &error) {
     auto *message =
