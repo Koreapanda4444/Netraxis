@@ -1,6 +1,7 @@
 #pragma once
 #include "lan/LanAccess.h"
 #include "RouterCapabilities.h"
+#include "CapabilityMetadata.h"
 #include "platform/base/CredentialStore.h"
 #include <QJsonObject>
 #include <QtPlugin>
@@ -39,6 +40,11 @@ struct RouterProbeReport {
     RouterIdentity identity;
     QDateTime checkedAt;
     QVector<RouterCapability> capabilities;
+    QVector<CapabilityMetadata> metadata;
+    QString revision, transportDetail;
+    int httpStatus = 0;
+    bool authenticated = false, administrator = false;
+    Status validate(const QUuid &router) const;
 };
 Status validateRouterCall(const RouterCall &call);
 // Providers run outside the UI thread under their registry gate. They must honor cancellation,
