@@ -20,6 +20,7 @@ CapabilityCacheKey capabilityCacheKey(const RouterCall &call) {
     QJsonObject profile{{"router", call.profile.id.toString(QUuid::WithoutBraces)},
                         {"workspace", call.linkedWorkspace.toString(QUuid::WithoutBraces)},
                         {"adapter", call.profile.adapterId},
+                        {"principal", call.principal},
                         {"endpoint", call.profile.endpoint.toString(QUrl::FullyEncoded)},
                         {"credential_ref", call.profile.credentialRef},
                         {"plaintext", call.profile.plaintextAcknowledged}};

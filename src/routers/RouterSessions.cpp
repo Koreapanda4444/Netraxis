@@ -157,3 +157,61 @@ void RouterSessions::expire() {
         }
 }
 } // namespace netraxis
+namespace netraxis {
+Status RouterSessions::observe(const RouterCall &call, const RouterSessionObservation &observation) {
+    auto valid = observation.validate();
+    if (!valid)
+        return valid;
+    auto found = entries_.find(call.profile.id);
+    if (found == entries_.end() || !found->session || !matches(found.value(), call, found->view.attempt) ||
+        observation.routerId != call.profile.id || observation.sessionId != found->session->id)
+        return Status::failure({ErrorCode::Conflict, "The session status belongs to an older router session.",
+                                false, "router_session"});
+    if (observation.state == RemoteSessionState::PermissionDenied) {
+        found->view.reason = "The router denied this operation; the authenticated session remains separate "
+                             "from feature permissions.";
+        emit changed(call.profile.id);
+        return success();
+    }
+    if (observation.state == RemoteSessionState::Active &&
+        (!observation.expiresAt.isValid() || observation.expiresAt > QDateTime::currentDateTimeUtc())) {
+        if (observation.expiresAt.isValid()) {
+            auto session = std::make_shared<RouterSession>(*found->session);
+            session->expiresAt = observation.expiresAt;
+            found->session = session;
+            found->view.expiresAt = session->expiresAt;
+            found->deadline = QDeadlineTimer(QDateTime::currentDateTimeUtc().msecsTo(session->expiresAt));
+        }
+        found->view.reason = "The router explicitly confirmed this session.";
+        emit changed(call.profile.id);
+        return success();
+    }
+    found->session.reset();
+    found->view.expiresAt = {};
+    found->view.attempt = nextAttempt_++;
+    found->view.state = observation.state == RemoteSessionState::Rejected    ? RouterAuthState::Rejected
+                        : observation.state == RemoteSessionState::LoggedOut ? RouterAuthState::SignedOut
+                                                                             : RouterAuthState::Expired;
+    found->view.reason = routerAuthStateName(found->view.state);
+    emit changed(call.profile.id);
+    return success();
+}
+void RouterSessions::operationFailed(const RouterCall &call, const Error &error) {
+    auto found = entries_.find(call.profile.id);
+    if (found == entries_.end() || !matches(found.value(), call, found->view.attempt) || !found->session ||
+        (call.session && call.session->id != found->session->id))
+        return;
+    if (error.code == ErrorCode::Authentication) {
+        found->session.reset();
+        found->view.expiresAt = {};
+        found->view.attempt = nextAttempt_++;
+        found->view.state = error.component == "router_session_expired" ? RouterAuthState::Expired
+                                                                        : RouterAuthState::Rejected;
+        found->view.reason = routerAuthStateName(found->view.state);
+    } else if (error.code == ErrorCode::PermissionDenied)
+        found->view.reason = "This operation requires a permission that the router session does not provide.";
+    else
+        found->view.reason = "The last operation could not be verified; session expiry remains unchanged.";
+    emit changed(call.profile.id);
+}
+} // namespace netraxis
