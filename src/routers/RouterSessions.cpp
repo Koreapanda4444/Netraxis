@@ -100,8 +100,16 @@ void RouterSessions::fail(const RouterCall &call, quint64 attempt, const Error &
     emit changed(call.profile.id);
 }
 Result<std::shared_ptr<const RouterSession>> RouterSessions::session(const RouterCall &call) {
-    expire();
     auto found = entries_.find(call.profile.id);
+    if (found != entries_.end() && found->session &&
+        (found->deadline.hasExpired() || found->session->expiresAt <= QDateTime::currentDateTimeUtc())) {
+        found->session.reset();
+        found->view.state = RouterAuthState::Expired;
+        found->view.reason = "The authenticated session expired.";
+        found->view.attempt = nextAttempt_++;
+        const auto router = call.profile.id;
+        QMetaObject::invokeMethod(this, [this, router] { emit changed(router); }, Qt::QueuedConnection);
+    }
     if (found == entries_.end() || !matches(found.value(), call, found->view.attempt) || !found->session ||
         found->view.state != RouterAuthState::Authenticated)
         return Result<std::shared_ptr<const RouterSession>>::failure(
@@ -130,6 +138,8 @@ void RouterSessions::signOut(const QUuid &router, const QString &reason) {
 }
 void RouterSessions::invalidateNetwork(const QString &reason) {
     for (auto it = entries_.begin(); it != entries_.end(); ++it) {
+        if (!it->session && it->view.state == RouterAuthState::NetworkChanged)
+            continue;
         it->session.reset();
         it->view.state = RouterAuthState::NetworkChanged;
         it->view.reason = reason;

@@ -2,7 +2,7 @@
 #include <QElapsedTimer>
 namespace netraxis {
 RouterCoordinator::RouterCoordinator(TaskManager &tasks, LanController &lan, QObject *parent)
-    : QObject(parent), tasks_(tasks), lan_(lan) {
+    : QObject(parent), tasks_(tasks), lan_(lan), sessions_(this) {
     const auto issues = registry_.discoverBundled();
     if (!issues.isEmpty())
         message_ = "Some installed adapters could not be loaded: " + issues.join(" ");
@@ -44,6 +44,48 @@ RouterCoordinator::RouterCoordinator(TaskManager &tasks, LanController &lan, QOb
         }
         emit changed();
     });
+    connect(&sessions_, &RouterSessions::changed, this, [this](QUuid router) {
+        cache_.invalidateRouter(router);
+        fresh_.remove(router);
+        const auto state = sessions_.view(router).state;
+        if (state == RouterAuthState::Expired || state == RouterAuthState::Rejected ||
+            state == RouterAuthState::SignedOut || state == RouterAuthState::NetworkChanged) {
+            epochs_[router]++;
+            for (auto it = pending_.begin(); it != pending_.end();) {
+                if (it->call.profile.id == router) {
+                    tasks_.cancel(it.key());
+                    it = pending_.erase(it);
+                } else
+                    ++it;
+            }
+        }
+        emit changed();
+    });
+    reconnect_.setInterval(5000);
+    connect(&reconnect_, &QTimer::timeout, this, [this] {
+        if (!lan_.authorized() || !pending_.isEmpty())
+            return;
+        auto available = profiles();
+        if (!available)
+            return;
+        for (const auto &profile : available.value()) {
+            auto preferences = lan_.repository()->routerPreferences(profile.id);
+            if (!preferences || !preferences.value().enabled || !preferences.value().autoReconnect)
+                continue;
+            const auto state = sessions_.view(profile.id).state;
+            if (report(profile.id) && state != RouterAuthState::Expired)
+                continue;
+            auto rate = limiter_.acquire("reconnect/" + profile.id.toString(), 30);
+            if (!rate)
+                continue;
+            if (state == RouterAuthState::Expired && preferences.value().autoReauthenticate)
+                emit reauthenticationRequested(profile.id);
+            else
+                diagnose(profile.id, false);
+            break;
+        }
+    });
+    reconnect_.start();
     expiry_.setInterval(1000);
     connect(&expiry_, &QTimer::timeout, this, [this] {
         bool expired = false;
@@ -77,6 +119,8 @@ void RouterCoordinator::synchronize() {
     auto context = lan_.context();
     if (!context || !lan_.authorized() || !active_ || !matches(*active_)) {
         cancelAll();
+        sessions_.invalidateNetwork("The workspace, LAN authorization or network observation changed.");
+        emit contextInvalidated();
         cache_.clear();
         health_.clear();
         firmware_.clear();
@@ -99,10 +143,12 @@ void RouterCoordinator::synchronize() {
 Result<QVector<RouterProfile>> RouterCoordinator::profiles() const {
     auto context = lan_.context();
     auto *repository = lan_.repository();
-    if (!context || !repository)
+    if (!repository)
         return Result<QVector<RouterProfile>>::failure(
             {ErrorCode::Conflict, "A current workspace with available storage is required.", false,
              "router_coordinator"});
+    if (!context)
+        return repository->registeredRouters();
     auto ids = repository->linkedRouters(context.value().workspaceId);
     if (!ids)
         return Result<QVector<RouterProfile>>::failure(ids.error());
@@ -133,6 +179,26 @@ Result<RouterCall> RouterCoordinator::callFor(const QUuid &router) const {
                             context.value().workspaceId,
                             epochs_.value(router),
                             firmware_.value(router)};
+            auto preferences = lan_.repository()->routerPreferences(router);
+            auto policy = lan_.repository()->routerAccessPolicy(router);
+            if (!preferences)
+                return Result<RouterCall>::failure(preferences.error());
+            if (!policy)
+                return Result<RouterCall>::failure(policy.error());
+            if (!preferences.value().enabled)
+                return Result<RouterCall>::failure(
+                    {ErrorCode::Conflict, "The router profile is disabled.", false, "router_coordinator"});
+            call.principal = preferences.value().principal;
+            call.access = std::make_shared<const RouterAccessPolicy>(policy.value());
+            auto binding = lan_.repository()->routerBinding(router);
+            if (!binding)
+                return Result<RouterCall>::failure(binding.error());
+            if (binding.value() && binding.value()->adapterId == profile.adapterId)
+                call.approvedPeerCertificateSha256 = binding.value()->certificateSha256;
+            auto session = sessions_.session(call);
+            if (session)
+                call.session = session.value();
+            call.sessionEpoch = epochs_.value(router);
             auto valid = validateRouterCall(call);
             return valid ? Result<RouterCall>::success(call) : Result<RouterCall>::failure(valid.error());
         }
@@ -224,6 +290,7 @@ void RouterCoordinator::invalidate(const QUuid &router) {
     firmware_.remove(router);
     fresh_.remove(router);
     epochs_[router]++;
+    sessions_.signOut(router, "The router profile or approved context changed.");
     emit changed();
 }
 Status RouterCoordinator::selectAdapter(const QUuid &router, const QString &adapterId) {
@@ -238,6 +305,10 @@ Status RouterCoordinator::selectAdapter(const QUuid &router, const QString &adap
             if (!installed.value().adapter->descriptor().protocols.contains(profile.endpoint.scheme()))
                 return Status::failure({ErrorCode::Unsupported,
                                         "This adapter does not support the configured endpoint protocol.",
+                                        false, "router_coordinator"});
+            if (!profile.credentialRef.isEmpty() && profile.adapterId != adapterId)
+                return Status::failure({ErrorCode::Conflict,
+                                        "Forget the saved credential before changing this router's adapter.",
                                         false, "router_coordinator"});
             profile.adapterId = adapterId;
             auto saved = lan_.repository()->save(profile);

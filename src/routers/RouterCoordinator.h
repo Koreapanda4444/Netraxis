@@ -2,6 +2,7 @@
 #include "CapabilityCache.h"
 #include "RouterHealth.h"
 #include "RouterProbe.h"
+#include "RouterSessions.h"
 #include "lan/LanController.h"
 #include <QTimer>
 namespace netraxis {
@@ -25,9 +26,13 @@ class RouterCoordinator final : public QObject {
     Status loadTrustedAdapter(const QString &path);
     AdapterRegistry &registry() { return registry_; }
     void invalidate(const QUuid &router);
+    RouterSessions &sessions() { return sessions_; }
+    CoreRepository *repository() const { return lan_.repository(); }
     const QString &message() const { return message_; }
   signals:
     void changed();
+    void reauthenticationRequested(QUuid router);
+    void contextInvalidated();
 
   private:
     void synchronize();
@@ -37,6 +42,7 @@ class RouterCoordinator final : public QObject {
     LanController &lan_;
     AdapterRegistry registry_;
     CapabilityCache cache_;
+    mutable RouterSessions sessions_;
     struct Pending {
         RouterCall call;
         CapabilityCacheKey key;
@@ -48,7 +54,7 @@ class RouterCoordinator final : public QObject {
     QSet<QUuid> fresh_;
     std::optional<WorkspaceContext> active_;
     LanRateLimiter limiter_;
-    QTimer expiry_;
+    QTimer expiry_, reconnect_;
     QString message_ = "Select a linked router and authorize its LAN subnet before diagnosing it.";
 };
 } // namespace netraxis
