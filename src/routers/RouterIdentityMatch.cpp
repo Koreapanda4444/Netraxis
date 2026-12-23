@@ -28,7 +28,9 @@ RouterIdentityDecision matchRouterIdentity(const RouterIdentityBinding &binding,
         return {RouterIdentityMatch::NetworkConfirmationRequired, false,
                 "The device identity matches on a different network. Confirm this connection before using "
                 "saved credentials."};
-    return {RouterIdentityMatch::SameDevice, true,
+    return {RouterIdentityMatch::SameDevice,
+            call.profile.endpoint.scheme() == "https" && !binding.certificateSha256.isEmpty() &&
+                binding.certificateSha256 == certificate,
             "The approved device or TLS identity matches on the same network."};
 }
 } // namespace netraxis
