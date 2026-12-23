@@ -85,3 +85,95 @@ Status CoreRepository::saveRouterBinding(const RouterIdentityBinding &binding) {
     return q.exec() ? success() : Status::failure(storageError("Save approved router identity"));
 }
 } // namespace netraxis
+namespace netraxis {
+Result<RouterOperationRecord> CoreRepository::prepareRouterOperation(const RouterOperationRecord &record) {
+    auto valid = record.validate();
+    if (!valid)
+        return Result<RouterOperationRecord>::failure(valid.error());
+    auto ready = store_.checkThread();
+    if (!ready)
+        return Result<RouterOperationRecord>::failure(ready.error());
+    if (record.state != RouterOperationState::Planned)
+        return Result<RouterOperationRecord>::failure(
+            {ErrorCode::InvalidInput, "A new operation must begin as a plan.", false, "router_operation"});
+    QSqlQuery linked(store_.database());
+    linked.prepare("SELECT 1 FROM workspace_router_links WHERE workspace_id=? AND router_id=?");
+    linked.addBindValue(key(record.workspaceId));
+    linked.addBindValue(key(record.routerId));
+    if (!linked.exec() || !linked.next())
+        return Result<RouterOperationRecord>::failure(
+            {ErrorCode::Conflict, "The operation's router is not linked to this workspace.", false,
+             "router_operation"});
+    auto previous = routerOperation(record.id);
+    if (!previous)
+        return Result<RouterOperationRecord>::failure(previous.error());
+    if (previous.value()) {
+        const auto &old = *previous.value();
+        if (old.routerId != record.routerId || old.workspaceId != record.workspaceId ||
+            old.resource != record.resource || old.targetDigest != record.targetDigest ||
+            old.desiredDigest != record.desiredDigest)
+            return Result<RouterOperationRecord>::failure(
+                {ErrorCode::Conflict, "An operation ID cannot be reused with another target or payload.",
+                 false, "router_operation"});
+        return Result<RouterOperationRecord>::success(old);
+    }
+    QSqlQuery q(store_.database());
+    q.prepare("INSERT INTO router_operations VALUES(?,?,?,?,?,?,?,?,?)");
+    q.addBindValue(key(record.id));
+    q.addBindValue(key(record.routerId));
+    q.addBindValue(key(record.workspaceId));
+    q.addBindValue(record.resource);
+    q.addBindValue(record.targetDigest);
+    q.addBindValue(record.desiredDigest);
+    q.addBindValue(int(record.state));
+    q.addBindValue(record.createdAt.toMSecsSinceEpoch());
+    q.addBindValue(record.updatedAt.toMSecsSinceEpoch());
+    return q.exec() ? Result<RouterOperationRecord>::success(record)
+                    : Result<RouterOperationRecord>::failure(storageError("Prepare router operation"));
+}
+Result<std::optional<RouterOperationRecord>> CoreRepository::routerOperation(const QUuid &id) {
+    auto ready = store_.checkThread();
+    if (!ready)
+        return Result<std::optional<RouterOperationRecord>>::failure(ready.error());
+    QSqlQuery q(store_.database());
+    q.prepare(
+        "SELECT router_id,workspace_id,resource,target_digest,desired_digest,state,created_at,updated_at "
+        "FROM router_operations WHERE id=?");
+    q.addBindValue(key(id));
+    if (!q.exec())
+        return Result<std::optional<RouterOperationRecord>>::failure(storageError("Read router operation"));
+    if (!q.next())
+        return Result<std::optional<RouterOperationRecord>>::success({});
+    RouterOperationRecord record{id,
+                                 QUuid(q.value(0).toString()),
+                                 QUuid(q.value(1).toString()),
+                                 q.value(2).toString(),
+                                 q.value(3).toByteArray(),
+                                 q.value(4).toByteArray(),
+                                 RouterOperationState(q.value(5).toInt()),
+                                 QDateTime::fromMSecsSinceEpoch(q.value(6).toLongLong(), Qt::UTC),
+                                 QDateTime::fromMSecsSinceEpoch(q.value(7).toLongLong(), Qt::UTC)};
+    auto valid = record.validate();
+    return valid ? Result<std::optional<RouterOperationRecord>>::success(record)
+                 : Result<std::optional<RouterOperationRecord>>::failure(valid.error());
+}
+Status CoreRepository::finishRouterOperation(const QUuid &id, RouterOperationState state) {
+    auto previous = routerOperation(id);
+    if (!previous)
+        return Status::failure(previous.error());
+    if (!previous.value() || !validRouterOperationTransition(previous.value()->state, state))
+        return Status::failure({ErrorCode::Conflict,
+                                "The router operation transition is invalid or already final.", false,
+                                "router_operation"});
+    QSqlQuery q(store_.database());
+    q.prepare("UPDATE router_operations SET state=?,updated_at=? WHERE id=? AND state=?");
+    q.addBindValue(int(state));
+    q.addBindValue(qMax(QDateTime::currentDateTimeUtc().toMSecsSinceEpoch(),
+                        previous.value()->createdAt.toMSecsSinceEpoch()));
+    q.addBindValue(key(id));
+    q.addBindValue(int(previous.value()->state));
+    return q.exec() && q.numRowsAffected() == 1
+               ? success()
+               : Status::failure(storageError("Record router operation result"));
+}
+} // namespace netraxis

@@ -12,6 +12,7 @@ class RouterLoginBudget final {
   public:
     explicit RouterLoginBudget(std::function<qint64()> now = {}) : now_(std::move(now)) { clock_.start(); }
     Status acquire(const QUuid &router, bool automatic);
+    static QUuid accountKey(const RouterCall &call);
     void succeeded(const QUuid &router);
     void failed(const QUuid &router, const Error &error);
 

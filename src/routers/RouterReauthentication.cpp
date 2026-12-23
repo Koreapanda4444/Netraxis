@@ -1,4 +1,5 @@
 #include "RouterReauthentication.h"
+#include <QJsonDocument>
 namespace netraxis {
 Status allowAutomaticReauthentication(const RouterCall &call, const RouterPreferences &preferences,
                                       const RouterIdentityBinding &binding, const RouterIdentity &identity,
@@ -67,5 +68,16 @@ void RouterLoginBudget::failed(const QUuid &router, const Error &error) {
         found->blockedUntil = this->now() + 60000;
     } else
         found->blockedUntil = this->now() + 10000;
+}
+} // namespace netraxis
+
+namespace netraxis {
+QUuid RouterLoginBudget::accountKey(const RouterCall &call) {
+    const auto material =
+        QJsonDocument(QJsonObject{{"endpoint", call.profile.endpoint.toString(QUrl::FullyEncoded)},
+                                  {"principal", call.principal},
+                                  {"network", QString::fromLatin1(call.workspace.environmentSignature)}})
+            .toJson(QJsonDocument::Compact);
+    return QUuid::createUuidV5(QUuid("{f16c1508-513b-460e-a204-f8196adb4a21}"), material);
 }
 } // namespace netraxis

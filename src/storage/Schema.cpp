@@ -113,6 +113,8 @@ Status Schema::migrate(SqliteStore &store) {
             statements.append(QStringList{"CREATE TABLE router_preferences(router_id TEXT PRIMARY KEY REFERENCES routers(id) ON DELETE CASCADE,payload TEXT NOT NULL)"});
         if (version < 11)
             statements.append(QStringList{"CREATE TABLE router_identity_bindings(router_id TEXT PRIMARY KEY REFERENCES routers(id) ON DELETE CASCADE,payload TEXT NOT NULL)"});
+        if (version < 12)
+            statements.append(QStringList{"CREATE TABLE router_operations(id TEXT PRIMARY KEY,router_id TEXT NOT NULL REFERENCES routers(id) ON DELETE CASCADE,workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,resource TEXT NOT NULL,target_digest BLOB NOT NULL,desired_digest BLOB NOT NULL,state INTEGER NOT NULL CHECK(state BETWEEN 0 AND 5),created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL)","CREATE INDEX router_operation_owner ON router_operations(router_id,updated_at)"});
         for (const auto &sql : statements) {
             auto result = store.exec(sql);
             if (!result)

@@ -38,6 +38,10 @@ Status Maintenance::clean(SqliteStore &store, int days, qint64 budget, const Tas
             query.addBindValue(QDateTime::currentDateTimeUtc().addDays(-days).toMSecsSinceEpoch());
             if (!query.exec())
                 return Status::failure(storageError("Expire observations"));
+            query.prepare("DELETE FROM router_operations WHERE updated_at<? AND state IN(0,2,3,5)");
+            query.addBindValue(QDateTime::currentDateTimeUtc().addDays(-days).toMSecsSinceEpoch());
+            if (!query.exec())
+                return Status::failure(storageError("Expire router operation history"));
             query.prepare("DELETE FROM lan_devices WHERE last_seen<?");
             query.addBindValue(QDateTime::currentDateTimeUtc().addDays(-days).toMSecsSinceEpoch());
             if (!query.exec())

@@ -3,6 +3,7 @@
 #include "domain/DeviceModels.h"
 #include "domain/RouterPreferences.h"
 #include "domain/RouterBinding.h"
+#include "domain/RouterOperation.h"
 #include "domain/Evidence.h"
 #include "domain/WorkspaceFingerprint.h"
 #include "domain/WorkspaceObservation.h"
@@ -27,6 +28,9 @@ class CoreRepository final {
     Status saveRouterPreferences(const RouterPreferences &preferences);
     Result<std::optional<RouterIdentityBinding>> routerBinding(const QUuid &router);
     Status saveRouterBinding(const RouterIdentityBinding &binding);
+    Result<RouterOperationRecord> prepareRouterOperation(const RouterOperationRecord &record);
+    Result<std::optional<RouterOperationRecord>> routerOperation(const QUuid &id);
+    Status finishRouterOperation(const QUuid &id, RouterOperationState state);
     Result<QVector<RouterProfile>> routers(const QUuid &workspace);
     Status save(const LanDevice &value);
     Result<QVector<LanDevice>> devices(const QUuid &workspace);
