@@ -51,6 +51,13 @@ jobs:
               if len(inventory['capabilities']) != 19:
                   raise SystemExit('The platform capability report is incomplete')
               print(json.dumps(inventory, indent=2))
+              vault = subprocess.run([str(binary.resolve()), '--credential-check'], env=environment, capture_output=True, text=True, timeout=20)
+              credential = json.loads(vault.stdout)
+              if credential['status'] not in ('observed', 'unavailable') or not credential['syntheticOnly']:
+                  raise SystemExit('Invalid credential self-check report')
+              if sys.platform == 'win32' and credential['status'] != 'observed':
+                  raise SystemExit(f'Windows DPAPI check failed: {credential}')
+              print(json.dumps(credential))
               process = subprocess.Popen([str(binary.resolve())], env=environment)
               try:
                   code = process.wait(timeout=3)

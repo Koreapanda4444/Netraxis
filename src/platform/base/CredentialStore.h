@@ -39,4 +39,5 @@ class ICredentialStore {
     virtual Status remove(const QUuid &reference, const TaskContext &context) = 0;
 };
 Result<std::unique_ptr<ICredentialStore>> createCredentialStore();
+Result<QString> credentialStoreSelfCheck(const TaskContext &task);
 } // namespace netraxis

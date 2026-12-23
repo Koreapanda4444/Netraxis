@@ -3,6 +3,7 @@
 #include "core/Settings.h"
 #include "core/TaskManager.h"
 #include "platform/base/PlatformFactory.h"
+#include "platform/base/CredentialStore.h"
 #include "platform/base/PlatformReport.h"
 #include "platform/base/SystemNetworkEvents.h"
 #include "storage/CoreRepository.h"
@@ -26,7 +27,22 @@ int main(int argc, char **argv) {
     parser.addVersionOption();
     parser.addOption({"platform-report",
                       "Report read-only native network inventories, capability limits and errors as JSON."});
+    parser.addOption({"credential-check",
+                      "Verify one synthetic native credential round trip without reading user credentials."});
     parser.process(app);
+    if (parser.isSet("credential-check")) {
+        netraxis::TaskContext context(std::make_shared<std::atomic_bool>(false), QDeadlineTimer(15000));
+        auto result = netraxis::credentialStoreSelfCheck(context);
+        QJsonObject report{{"status", result ? "observed" : "unavailable"}, {"syntheticOnly", true}};
+        if (result)
+            report.insert("detail", result.value());
+        else {
+            report.insert("error", result.error().message);
+            report.insert("errorCode", int(result.error().code));
+        }
+        QTextStream(stdout) << QJsonDocument(report).toJson(QJsonDocument::Compact) << Qt::endl;
+        return result ? 0 : 2;
+    }
     if (parser.isSet("platform-report")) {
         auto backend = netraxis::createNetworkPlatform();
         if (!backend) {

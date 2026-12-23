@@ -1,6 +1,9 @@
 #include "StorageControls.h"
 #include "storage/Maintenance.h"
 #include "storage/Schema.h"
+#include "storage/CoreRepository.h"
+#include "platform/base/CredentialStore.h"
+#include <QSet>
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
@@ -21,10 +24,11 @@ StorageControls::StorageControls(TaskManager &tasks, RuntimeSettings &settings, 
     setEnabled(false);
     connect(clean_, &QPushButton::clicked, this, &StorageControls::cleanNow);
     connect(clear_, &QPushButton::clicked, this, [this] {
-        if (QMessageBox::warning(this, tr("Delete saved networks"),
-                                 tr("Delete all saved workspaces, hosts, devices, observation history and "
-                                    "migration backups? This cannot be undone."),
-                                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes)
+        if (QMessageBox::warning(
+                this, tr("Delete saved networks"),
+                tr("Delete all saved workspaces, hosts, devices, observation history, "
+                   "referenced router credentials and migration backups? This cannot be undone."),
+                QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes)
             run(true);
     });
     timer_.setInterval(15 * 60 * 1000);
@@ -53,9 +57,7 @@ void StorageControls::setDatabasePath(const QString &path) {
     timer_.start();
     QTimer::singleShot(0, this, &StorageControls::cleanNow);
 }
-void StorageControls::cleanNow() {
-    run(false);
-}
+void StorageControls::cleanNow() { run(false); }
 void StorageControls::run(bool clear) {
     if (task_ || path_.isEmpty())
         return;
@@ -76,6 +78,33 @@ void StorageControls::run(bool clear) {
             auto schema = Schema::migrate(store);
             if (!schema)
                 return TaskResult::failure(schema.error());
+            if (clear) {
+                CoreRepository repository(store);
+                auto routers = repository.registeredRouters();
+                if (!routers)
+                    return TaskResult::failure(routers.error());
+                QSet<QUuid> references;
+                for (const auto &router : routers.value())
+                    if (!router.credentialRef.isEmpty()) {
+                        QUuid reference(router.credentialRef);
+                        if (reference.isNull())
+                            return TaskResult::failure(
+                                {ErrorCode::CorruptData,
+                                 "A stored credential reference is invalid. Review the router profile first.",
+                                 false, "storage_controls"});
+                        references.insert(reference);
+                    }
+                if (!references.isEmpty()) {
+                    auto vault = createCredentialStore();
+                    if (!vault)
+                        return TaskResult::failure(vault.error());
+                    for (const auto &reference : references) {
+                        auto removed = vault.value()->remove(reference, context);
+                        if (!removed)
+                            return TaskResult::failure(removed.error());
+                    }
+                }
+            }
             auto result = clear ? Maintenance::clear(store, context)
                                 : Maintenance::clean(store, settings.retentionDays,
                                                      qint64(settings.storageMiB) * 1024 * 1024, context);
