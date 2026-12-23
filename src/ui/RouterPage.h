@@ -20,7 +20,7 @@ class RouterPage final : public QWidget {
     QUuid selectedId() const;
     RouterCoordinator &coordinator_;
     RouterAuthentication authentication_;
-    QLabel *session_;
+    QLabel *session_, *gateway_;
     QTableWidget *routers_, *capabilities_;
     QComboBox *adapters_;
     QLabel *message_, *identity_, *health_;

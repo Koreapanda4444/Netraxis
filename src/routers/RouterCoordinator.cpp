@@ -326,3 +326,15 @@ Status RouterCoordinator::loadTrustedAdapter(const QString &path) {
     return result;
 }
 } // namespace netraxis
+
+namespace netraxis {
+Result<GatewayObservation> RouterCoordinator::gateway(const QUuid &router) const {
+    auto call = callFor(router);
+    if (!call)
+        return Result<GatewayObservation>::failure(call.error());
+    if (!lan_.snapshot())
+        return Result<GatewayObservation>::failure(
+            {ErrorCode::Conflict, "A current native snapshot is required.", false, "gateway"});
+    return observeGateway(*lan_.snapshot(), call.value());
+}
+} // namespace netraxis

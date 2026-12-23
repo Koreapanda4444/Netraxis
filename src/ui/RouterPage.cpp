@@ -106,6 +106,9 @@ RouterPage::RouterPage(RouterCoordinator &coordinator, QWidget *parent)
     }
     layout->addLayout(accountActions);
     session_ = label();
+    gateway_ = label();
+    gateway_->setObjectName("routerGateway");
+    layout->addWidget(gateway_);
     session_->setObjectName("routerSession");
     layout->addWidget(session_);
     connect(&authentication_, &RouterAuthentication::changed, this, [this] {
@@ -218,6 +221,13 @@ void RouterPage::reload() {
 }
 void RouterPage::selected() {
     auto id = selectedId();
+    auto gateway = coordinator_.gateway(id);
+    gateway_->setText(gateway ? tr("Native default gateway: %1 · Local address: %2 · Interface: %3\nSource: "
+                                   "%4 · Observed: %5. Internet reachability remains unverified.")
+                                    .arg(gateway.value().gateway.text(), gateway.value().source.text(),
+                                         gateway.value().interfaceName, gateway.value().evidence.source,
+                                         time(gateway.value().evidence.observedAt))
+                              : gateway.error().message);
     const auto session = coordinator_.sessions().view(id);
     session_->setText(tr("Session: %1 · Account: %2\nExpiry: %3 · Last synchronization: %4\n%5")
                           .arg(routerAuthStateName(session.state), session.principal, time(session.expiresAt),

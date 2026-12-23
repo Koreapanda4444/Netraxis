@@ -3,6 +3,7 @@
 #include "RouterHealth.h"
 #include "RouterProbe.h"
 #include "RouterSessions.h"
+#include "GatewayObservation.h"
 #include "lan/LanController.h"
 #include <QTimer>
 namespace netraxis {
@@ -20,6 +21,7 @@ class RouterCoordinator final : public QObject {
     Result<RouterCall> callFor(const QUuid &router) const;
     std::optional<RouterProbeReport> report(const QUuid &router);
     std::optional<RouterHealth> health(const QUuid &router) const;
+    Result<GatewayObservation> gateway(const QUuid &router) const;
     void diagnose(const QUuid &router, bool refresh = true);
     void cancel(const QUuid &router);
     Status selectAdapter(const QUuid &router, const QString &adapterId);
