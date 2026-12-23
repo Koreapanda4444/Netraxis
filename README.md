@@ -28,6 +28,7 @@ Set `CMAKE_PREFIX_PATH` to your Qt installation if needed. Run `build/release/ne
 - Check one recently observed device with one source-bound native echo. No reply remains inconclusive; saved reservations and cached leases never prove that a client is online. LAN snapshots and reachability history follow retention and workspace deletion.
 - Inspect current Wi-Fi SSID/BSSID, reported frequency/channel, signal and native link rates. AP identity and mesh membership require explicit device reports. Router DHCP lease and reservation models remain separate from this computer’s DHCP settings.
 - Inspect linked routers, adapter protocol, reported identity, read/write capabilities, prerequisites and evidence. Diagnose only a configured endpoint in the authorized LAN scope; expire capability caches after profile, network, session or firmware changes.
+- Enroll multiple routers with workspace links, accounts, reconnect preferences and explicit HTTP/TLS policies. Log in, log out, forget saved passwords, and inspect session expiry and last synchronization. Credentials use Windows user-scoped DPAPI, Linux Secret Service or macOS Keychain; session tokens remain in memory. Automatic reauthentication is bounded and requires the same approved HTTPS identity and network.
 - Load trusted native router adapters and render typed, vendor-bound settings drafts from their verified schemas. The built-in generic adapter verifies endpoint response only; it does not authenticate or infer vendor management features. See [router adapters](docs/router-adapters.md).
 - Retain observation history by age and storage budget while preserving saved profiles. Run cleanup manually or every 15 minutes.
 - Delete saved network data and migration backups after an explicit confirmation.
@@ -49,7 +50,7 @@ Wi-Fi identifiers may be redacted by OS privacy policy. An unavailable associati
 
 ## Local data
 
-Settings, the SQLite database and bounded event logs use Qt's per-user application data directory. Logs accept fixed event identifiers and error codes, not arbitrary user content. Device records store credential references rather than passwords or tokens. The macOS provider uses non-synchronizing, device-bound Keychain entries available while unlocked; it fails without prompting if access is blocked. Secret byte owners are move-only and wipe their buffers on destruction. No plaintext credential fallback is used.
+Settings, the SQLite database and bounded event logs use Qt's per-user application data directory. Logs accept fixed event identifiers and error codes, not arbitrary user content. Device records store credential references rather than passwords or tokens. Linux Secret Service access fails without unlocking or prompting when the service or collection is unavailable. Windows protects each vault item with user-scoped DPAPI and stores only encrypted bytes. The macOS provider uses non-synchronizing, device-bound Keychain entries available while unlocked; it fails without prompting if access is blocked. Secret byte owners are move-only and wipe their buffers on destruction. No plaintext credential fallback is used.
 
 SQLite uses WAL, foreign keys, schema validation and private migration backups. Cleanup uses secure deletion, WAL truncation and compaction. It cannot guarantee erasure from physical media or independent system backups. The storage budget applies to observation records; saved profiles are preserved.
 
@@ -58,3 +59,5 @@ Workspace recognition uses only fresh running physical interfaces with observed 
 Backend operations are serialized per coordinator. Cancellation and deadlines are cooperative: synchronous native calls run outside the UI thread and cannot be forcibly interrupted.
 
 `--platform-report` prints a read-only JSON report with per-section counts, sources, permission limits and errors. It exits with a nonzero code if interface inventory is unavailable. CI builds and launches the app on Windows, Linux and macOS and checks real interface, route, DNS and counter reads. Hardware Wi-Fi, credential access and privileged network changes require verification on a suitable host; CI does not change runner networking or read user credentials.
+
+`--credential-check` creates, reads, updates and removes one synthetic vault item. CI requires this check to succeed on Windows; headless Linux/macOS may report unavailable. No user credentials are inspected. Router profile/workspace deletion requires removing referenced saved router passwords first.

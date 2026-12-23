@@ -1,6 +1,7 @@
 #pragma once
 #include "routers/RouterCoordinator.h"
 #include "RouterControls.h"
+#include "routers/RouterAuthentication.h"
 #include <QWidget>
 class QTableWidget;
 class QLabel;
@@ -14,8 +15,12 @@ class RouterPage final : public QWidget {
 
   private:
     void selected();
+    void editProfile(bool create);
+    void login();
     QUuid selectedId() const;
     RouterCoordinator &coordinator_;
+    RouterAuthentication authentication_;
+    QLabel *session_;
     QTableWidget *routers_, *capabilities_;
     QComboBox *adapters_;
     QLabel *message_, *identity_, *health_;

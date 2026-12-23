@@ -461,7 +461,7 @@ void WorkspacePage::registerProfile(bool router) {
                                                "manual",
                                                {},
                                                QUrl(detail->text().trimmed()),
-                                               false}));
+                                               plaintext->isChecked()}));
     else {
         auto text = detail->text().trimmed();
         text.remove(':').remove('-');

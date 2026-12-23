@@ -26,6 +26,7 @@ class RouterCoordinator final : public QObject {
     Status loadTrustedAdapter(const QString &path);
     AdapterRegistry &registry() { return registry_; }
     void invalidate(const QUuid &router);
+    TaskManager &tasks() { return tasks_; }
     RouterSessions &sessions() { return sessions_; }
     CoreRepository *repository() const { return lan_.repository(); }
     const QString &message() const { return message_; }

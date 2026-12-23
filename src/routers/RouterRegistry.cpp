@@ -2,8 +2,11 @@
 #include <QSet>
 namespace netraxis {
 Status RouterRegistry::enroll(const RouterProfile &profile, const RouterPreferences &preferences,
-                              const QVector<QUuid> &workspaces) {
-    auto valid = profile.validate();
+                              const QVector<QUuid> &workspaces, const RouterAccessPolicy *policy) {
+    auto valid = policy ? policy->validate() : success();
+    if (!valid)
+        return valid;
+    valid = profile.validate();
     if (!valid)
         return valid;
     valid = preferences.validate();
@@ -37,14 +40,16 @@ Status RouterRegistry::enroll(const RouterProfile &profile, const RouterPreferen
                                         "router_registry"});
             continue;
         }
-        auto links = repository_.linkedRouters(profile.workspaceId);
-        if (!links)
-            return Status::failure(links.error());
-        if (links.value().contains(candidate.id) && candidate.endpoint == profile.endpoint)
-            return Status::failure(
-                {ErrorCode::Conflict,
-                 "This endpoint is already enrolled in the owning workspace. Edit the existing profile.",
-                 false, "router_registry"});
+        for (const auto &workspace : workspaces) {
+            auto links = repository_.linkedRouters(workspace);
+            if (!links)
+                return Status::failure(links.error());
+            if (links.value().contains(candidate.id) && candidate.endpoint == profile.endpoint)
+                return Status::failure({ErrorCode::Conflict,
+                                        "This endpoint is already enrolled in a selected workspace. Link the "
+                                        "existing profile instead.",
+                                        false, "router_registry"});
+        }
     }
     if (!existing && registered.value().size() >= 256)
         return Status::failure({ErrorCode::InvalidInput, "The registered router limit has been reached.",
@@ -56,6 +61,11 @@ Status RouterRegistry::enroll(const RouterProfile &profile, const RouterPreferen
         saved = repository_.saveRouterPreferences(preferences);
         if (!saved)
             return saved;
+        if (policy) {
+            saved = repository_.saveRouterAccessPolicy(profile.id, *policy);
+            if (!saved)
+                return saved;
+        }
         for (const auto &workspace : available.value()) {
             saved = repository_.bindRouter(workspace.id, profile.id, workspaces.contains(workspace.id));
             if (!saved)

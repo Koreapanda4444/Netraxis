@@ -1,5 +1,10 @@
 #include "RouterPage.h"
 #include <QComboBox>
+#include <QCheckBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QLineEdit>
 #include <QFileDialog>
 #include <QHeaderView>
 #include <QLabel>
@@ -45,7 +50,7 @@ QString time(const QDateTime &date) {
 QString known(const QString &value) { return value.isEmpty() ? "Unverified" : value; }
 } // namespace
 RouterPage::RouterPage(RouterCoordinator &coordinator, QWidget *parent)
-    : QWidget(parent), coordinator_(coordinator) {
+    : QWidget(parent), coordinator_(coordinator), authentication_(coordinator.tasks(), coordinator, this) {
     setObjectName("routerPage");
     auto *layout = new QVBoxLayout(this);
     message_ = label();
@@ -61,6 +66,52 @@ RouterPage::RouterPage(RouterCoordinator &coordinator, QWidget *parent)
     routers_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
     routers_->setMaximumHeight(170);
     layout->addWidget(routers_);
+    auto *accountActions = new QHBoxLayout;
+    for (const auto &title : {tr("Register router"), tr("Edit profile"), tr("Log in"), tr("Log out"),
+                              tr("Forget saved password"), tr("Review connection identity")}) {
+        auto *button = new QPushButton(title);
+        accountActions->addWidget(button);
+        connect(button, &QPushButton::clicked, this, [this, title] {
+            if (title == tr("Register router"))
+                editProfile(true);
+            else if (title == tr("Edit profile"))
+                editProfile(false);
+            else if (title == tr("Log in"))
+                login();
+            else if (title == tr("Log out"))
+                authentication_.logout(selectedId());
+            else if (title == tr("Forget saved password"))
+                authentication_.forget(selectedId());
+            else if (auto *repository = coordinator_.repository()) {
+                auto profiles = coordinator_.profiles();
+                if (profiles)
+                    for (const auto &profile : profiles.value())
+                        if (profile.id == selectedId()) {
+                            if (!profile.credentialRef.isEmpty()) {
+                                message_->setText(tr("Forget the saved password before replacing the "
+                                                     "approved device identity."));
+                                return;
+                            }
+                            if (QMessageBox::question(this, tr("Review connection identity"),
+                                                      tr("Forget the previously approved device identity? "
+                                                         "The next explicit login will require normal TLS "
+                                                         "verification and record the current peer.")) ==
+                                QMessageBox::Yes) {
+                                repository->forgetRouterBinding(profile.id);
+                                coordinator_.invalidate(profile.id);
+                            }
+                        }
+            }
+        });
+    }
+    layout->addLayout(accountActions);
+    session_ = label();
+    session_->setObjectName("routerSession");
+    layout->addWidget(session_);
+    connect(&authentication_, &RouterAuthentication::changed, this, [this] {
+        reload();
+        message_->setText(authentication_.message());
+    });
     auto *actions = new QHBoxLayout;
     adapters_ = new QComboBox;
     adapters_->setObjectName("routerAdapter");
@@ -105,7 +156,10 @@ RouterPage::RouterPage(RouterCoordinator &coordinator, QWidget *parent)
         if (!selectedId().isNull())
             coordinator_.diagnose(selectedId());
     });
-    connect(cancel, &QPushButton::clicked, this, [this] { coordinator_.cancel(selectedId()); });
+    connect(cancel, &QPushButton::clicked, this, [this] {
+        coordinator_.cancel(selectedId());
+        authentication_.cancel(selectedId());
+    });
     connect(selectAdapter, &QPushButton::clicked, this, [this] {
         if (selectedId().isNull())
             return;
@@ -164,6 +218,10 @@ void RouterPage::reload() {
 }
 void RouterPage::selected() {
     auto id = selectedId();
+    const auto session = coordinator_.sessions().view(id);
+    session_->setText(tr("Session: %1 · Account: %2\nExpiry: %3 · Last synchronization: %4\n%5")
+                          .arg(routerAuthStateName(session.state), session.principal, time(session.expiresAt),
+                               time(session.lastSynchronizedAt), session.reason));
     capabilities_->setRowCount(0);
     if (id.isNull()) {
         identity_->setText(tr("No router is linked to the current workspace."));
@@ -245,5 +303,42 @@ void RouterPage::selected() {
         controls_->setReport(*report, adapterId, call ? std::optional(call.value()) : std::nullopt);
         shownReport_ = tag;
     }
+}
+} // namespace netraxis
+
+namespace netraxis {
+void RouterPage::login() {
+    if (selectedId().isNull())
+        return;
+    const auto id = selectedId();
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Log in to selected router"));
+    QFormLayout form(&dialog);
+    QLineEdit password;
+    password.setEchoMode(QLineEdit::Password);
+    password.setMaxLength(4096);
+    QCheckBox saved(tr("Use previously saved password")),
+        remember(tr("Save this password in the OS secure vault"));
+    form.addRow(tr("Password"), &password);
+    form.addRow(&saved);
+    form.addRow(&remember);
+    connect(&saved, &QCheckBox::toggled, &password, &QWidget::setDisabled);
+    QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    form.addRow(&buttons);
+    connect(&buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted) {
+        password.clear();
+        return;
+    }
+    std::shared_ptr<SecretValue> secret;
+    if (!saved.isChecked()) {
+        auto bytes = password.text().toUtf8();
+        secret = std::make_shared<SecretValue>(std::span<const unsigned char>(
+            reinterpret_cast<const unsigned char *>(bytes.constData()), size_t(bytes.size())));
+        bytes.fill(0);
+    }
+    password.clear();
+    authentication_.login(id, std::move(secret), remember.isChecked() && !saved.isChecked());
 }
 } // namespace netraxis

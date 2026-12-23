@@ -29,6 +29,7 @@ class CoreRepository final {
     Status saveRouterPreferences(const RouterPreferences &preferences);
     Result<std::optional<RouterIdentityBinding>> routerBinding(const QUuid &router);
     Status saveRouterBinding(const RouterIdentityBinding &binding);
+    Status forgetRouterBinding(const QUuid &router);
     Result<RouterOperationRecord> prepareRouterOperation(const RouterOperationRecord &record);
     Result<std::optional<RouterOperationRecord>> routerOperation(const QUuid &id);
     Status finishRouterOperation(const QUuid &id, RouterOperationState state);

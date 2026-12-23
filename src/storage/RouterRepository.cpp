@@ -209,3 +209,15 @@ Status CoreRepository::saveRouterAccessPolicy(const QUuid &router, const RouterA
     return q.exec() ? success() : Status::failure(storageError("Save router trust policy"));
 }
 } // namespace netraxis
+
+namespace netraxis {
+Status CoreRepository::forgetRouterBinding(const QUuid &router) {
+    auto ready = store_.checkThread();
+    if (!ready)
+        return ready;
+    QSqlQuery q(store_.database());
+    q.prepare("DELETE FROM router_identity_bindings WHERE router_id=?");
+    q.addBindValue(key(router));
+    return q.exec() ? success() : Status::failure(storageError("Forget router identity"));
+}
+} // namespace netraxis

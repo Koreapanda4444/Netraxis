@@ -434,6 +434,18 @@ Status CoreRepository::remove(EntityKind kind, const QUuid &key) {
     auto ready = store_.checkThread();
     if (!ready)
         return ready;
+    if (kind == EntityKind::Router || kind == EntityKind::Workspace) {
+        auto registered = registeredRouters();
+        if (!registered)
+            return Status::failure(registered.error());
+        for (const auto &profile : registered.value())
+            if ((kind == EntityKind::Router ? profile.id == key : profile.workspaceId == key) &&
+                !profile.credentialRef.isEmpty())
+                return Status::failure({ErrorCode::Conflict,
+                                        "Forget saved router passwords in Routers before deleting their "
+                                        "profile or owning workspace.",
+                                        false, "storage"});
+    }
     QSqlQuery q(store_.database());
     q.prepare("DELETE FROM " + tables[int(kind)] + " WHERE id=?");
     q.addBindValue(id(key));

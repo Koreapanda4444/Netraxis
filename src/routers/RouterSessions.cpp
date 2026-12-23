@@ -225,3 +225,18 @@ void RouterSessions::operationFailed(const RouterCall &call, const Error &error)
     emit changed(call.profile.id);
 }
 } // namespace netraxis
+
+namespace netraxis {
+Status RouterSessions::rebind(const RouterCall &before, const RouterCall &after) {
+    auto it = entries_.find(before.profile.id);
+    auto stripped = after;
+    stripped.profile.credentialRef = before.profile.credentialRef;
+    if (it == entries_.end() || !matches(it.value(), before, it->view.attempt) ||
+        capabilityCacheKey(stripped).text() != capabilityCacheKey(before).text())
+        return Status::failure({ErrorCode::Conflict,
+                                "Only the vault reference may change for a live session.", false,
+                                "router_session"});
+    it->profileRevision = capabilityCacheKey(after).profileRevision;
+    return success();
+}
+} // namespace netraxis

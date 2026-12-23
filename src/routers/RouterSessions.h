@@ -36,6 +36,7 @@ class RouterSessions final : public QObject {
     void invalidateNetwork(const QString &reason);
     void synchronized(const QUuid &router, const QDateTime &at);
     void expire();
+    Status rebind(const RouterCall &before, const RouterCall &after);
     Status observe(const RouterCall &call, const RouterSessionObservation &observation);
     void operationFailed(const RouterCall &call, const Error &error);
   signals:
