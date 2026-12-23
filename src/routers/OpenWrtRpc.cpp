@@ -182,9 +182,16 @@ Result<OpenWrtMethods> OpenWrtRpc::methods(const RouterCall &call, const TaskCon
         if (!known.contains(it.key()) || !it.value().isObject() || it.value().toObject().size() > 256)
             return Result<OpenWrtMethods>::failure(malformed());
         const auto entries = it.value().toObject();
-        for (auto m = entries.begin(); m != entries.end(); ++m)
-            if (m.key().size() <= 128 && m.value().isObject())
-                methods[it.key()].insert(m.key());
+        for (auto m = entries.begin(); m != entries.end(); ++m) {
+            if (m.key().size() > 128 || !m.value().isObject() || m.value().toObject().size() > 64)
+                return Result<OpenWrtMethods>::failure(malformed());
+            const auto signature = m.value().toObject();
+            for (auto argument = signature.begin(); argument != signature.end(); ++argument)
+                if (argument.key().size() > 128 || !argument.value().isString() ||
+                    argument.value().toString().size() > 64)
+                    return Result<OpenWrtMethods>::failure(malformed());
+            methods[it.key()].insert(m.key(), signature);
+        }
     }
     return Result<OpenWrtMethods>::success(methods);
 }

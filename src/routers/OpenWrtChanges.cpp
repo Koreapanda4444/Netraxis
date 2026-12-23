@@ -28,6 +28,23 @@ bool openWrtMutationAllowed(const RouterCall &call, const QString &config, const
          {"get", "set", "add", "delete", "changes", "apply", "confirm", "rollback", "revert"})
         if (!methods.value("uci").contains(method) || !openWrtAllows(*call.session, "ubus", "uci", method))
             return false;
+    static const QMap<QString, QMap<QString, QString>> requiredArguments{
+        {"get", {{"config", "string"}}},
+        {"set", {{"config", "string"}, {"section", "string"}, {"values", "object"}}},
+        {"add", {{"config", "string"}, {"type", "string"}, {"name", "string"}, {"values", "object"}}},
+        {"delete", {{"config", "string"}, {"section", "string"}}},
+        {"changes", {{"ubus_rpc_session", "string"}}},
+        {"apply", {{"rollback", "boolean"}, {"timeout", "number"}, {"ubus_rpc_session", "string"}}},
+        {"confirm", {{"ubus_rpc_session", "string"}}},
+        {"rollback", {{"ubus_rpc_session", "string"}}},
+        {"revert", {{"config", "string"}}}};
+    const auto uciMethods = methods.value("uci");
+    for (auto method = requiredArguments.begin(); method != requiredArguments.end(); ++method) {
+        const auto reported = uciMethods.value(method.key());
+        for (auto argument = method.value().begin(); argument != method.value().end(); ++argument)
+            if (reported.value(argument.key()).toString() != argument.value())
+                return false;
+    }
     if (config == "wireless" && (!methods.value("network.wireless").contains("status") ||
                                  !openWrtAllows(*call.session, "ubus", "network.wireless", "status")))
         return false;

@@ -2,7 +2,7 @@
 #include "RouterHttpClient.h"
 #include <QJsonArray>
 namespace netraxis {
-using OpenWrtMethods = QMap<QString, QSet<QString>>;
+using OpenWrtMethods = QMap<QString, QMap<QString, QJsonObject>>;
 bool openWrtAllows(const RouterSession &, const QString &scope, const QString &object, const QString &method);
 Result<QStringList> parseOpenWrtAcls(const QJsonObject &);
 class OpenWrtRpc final {
