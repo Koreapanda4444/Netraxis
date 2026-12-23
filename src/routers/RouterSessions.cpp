@@ -153,7 +153,7 @@ void RouterSessions::synchronized(const QUuid &router, const QDateTime &at) {
     if (found == entries_.end() || !at.isValid() || found->view.state != RouterAuthState::Authenticated)
         return;
     found->view.lastSynchronizedAt = at;
-    emit changed(router);
+    emit lastSynchronizedChanged(router, at);
 }
 void RouterSessions::expire() {
     for (auto it = entries_.begin(); it != entries_.end(); ++it)

@@ -7,6 +7,7 @@ struct RouterPreferences {
     QString alias, principal;
     bool enabled = true, autoReconnect = false, autoReauthenticate = false;
     bool allowHttpCredentials = false;
+    QDateTime lastSynchronizedAt;
     Status validate() const;
     QJsonObject toJson() const;
     static Result<RouterPreferences> fromJson(const QJsonObject &json);

@@ -206,8 +206,14 @@ void RouterPage::reload() {
     if (profiles)
         for (const auto &profile : profiles.value()) {
             auto health = coordinator_.health(profile.id);
+            auto name = profile.name;
+            if (auto *repository = coordinator_.repository()) {
+                auto preferences = repository->routerPreferences(profile.id);
+                if (preferences && !preferences.value().alias.isEmpty())
+                    name = preferences.value().alias + " (" + profile.name + ")";
+            }
             row(routers_,
-                {profile.name, profile.endpoint.toDisplayString(), profile.adapterId,
+                {name, profile.endpoint.toDisplayString(), profile.adapterId,
                  health ? health->state.reason : tr("Unverified"),
                  health ? time(health->checkedAt) : tr("Never checked")},
                 profile.id);
@@ -237,7 +243,13 @@ void RouterPage::selected() {
                                          gateway.value().interfaceName, gateway.value().evidence.source,
                                          time(gateway.value().evidence.observedAt))
                               : gateway.error().message);
-    const auto session = coordinator_.sessions().view(id);
+    auto session = coordinator_.sessions().view(id);
+    if (auto *repository = coordinator_.repository()) {
+        auto preferences = repository->routerPreferences(id);
+        if (preferences && (!session.lastSynchronizedAt.isValid() ||
+                            preferences.value().lastSynchronizedAt > session.lastSynchronizedAt))
+            session.lastSynchronizedAt = preferences.value().lastSynchronizedAt;
+    }
     session_->setText(tr("Session: %1 · Account: %2\nExpiry: %3 · Last synchronization: %4\n%5")
                           .arg(routerAuthStateName(session.state), session.principal, time(session.expiresAt),
                                time(session.lastSynchronizedAt), session.reason));

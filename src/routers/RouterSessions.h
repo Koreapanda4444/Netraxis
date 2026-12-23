@@ -41,6 +41,7 @@ class RouterSessions final : public QObject {
     void operationFailed(const RouterCall &call, const Error &error);
   signals:
     void changed(QUuid router);
+    void lastSynchronizedChanged(QUuid router, QDateTime at);
 
   private:
     struct Entry {

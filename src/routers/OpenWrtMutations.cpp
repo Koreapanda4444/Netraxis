@@ -312,8 +312,8 @@ Result<OpenWrtChangePlan> OpenWrtAdapter::preview(const RouterCall &call, const 
                         auto entry = it.value().toObject();
                         if (entry.value("src") == zone &&
                             (entry.value(".type") == "forwarding" ||
-                             entry.value(".type") == "rule" && entry.value("target") == "ACCEPT" &&
-                                 !entry.value("dest").toString().isEmpty()))
+                             (entry.value(".type") == "rule" && entry.value("target") == "ACCEPT" &&
+                              !entry.value("dest").toString().isEmpty())))
                             return Result<OpenWrtChangePlan>::failure(
                                 denied("This limited guest binding does not accept explicit forwarding from "
                                        "the guest zone."));

@@ -1,5 +1,6 @@
 #include "RouterCoordinator.h"
 #include <QElapsedTimer>
+#include <algorithm>
 namespace netraxis {
 RouterCoordinator::RouterCoordinator(TaskManager &tasks, LanController &lan, QObject *parent)
     : QObject(parent), tasks_(tasks), lan_(lan), sessions_(this) {
@@ -19,6 +20,7 @@ RouterCoordinator::RouterCoordinator(TaskManager &tasks, LanController &lan, QOb
         if (!current || capabilityCacheKey(current.value()).text() != pending.key.text())
             return;
         if (!result) {
+            sessions_.operationFailed(pending.call, result.error());
             auto outcome = describeAdapterFailure(pending.call.profile, AdapterOperation::Probe,
                                                   result.error(), QDateTime::currentDateTimeUtc(), 0);
             health_.insert(pending.call.profile.id, routerHealth(outcome));
@@ -30,12 +32,30 @@ RouterCoordinator::RouterCoordinator(TaskManager &tasks, LanController &lan, QOb
         if (!matches(completion.context) || completion.key.text() != pending.key.text() ||
             !completion.operation.validate())
             return;
+        if (completion.operation.failure == AdapterFailure::AuthenticationRequired ||
+            completion.operation.failure == AdapterFailure::PermissionDenied)
+            sessions_.operationFailed(
+                pending.call, {completion.operation.failure == AdapterFailure::AuthenticationRequired
+                                   ? ErrorCode::Authentication
+                                   : ErrorCode::PermissionDenied,
+                               completion.operation.message, false, completion.operation.diagnosticCode});
         health_.insert(completion.operation.routerId, routerHealth(completion.operation));
         message_ = completion.operation.message;
         if (completion.operation.report) {
             auto key = completion.key;
             key.firmware = completion.operation.report->identity.firmware;
             firmware_.insert(key.routerId, key.firmware);
+            const auto &report = *completion.operation.report;
+            if (std::any_of(report.capabilities.begin(), report.capabilities.end(), [](const auto &feature) {
+                    return feature.kind != RouterCapabilityKind::Connectivity && feature.canRead;
+                }))
+                if (auto *repository = lan_.repository()) {
+                    auto preferences = repository->routerPreferences(key.routerId);
+                    if (preferences) {
+                        preferences.value().lastSynchronizedAt = report.checkedAt;
+                        repository->saveRouterPreferences(preferences.value());
+                    }
+                }
             auto cached = cache_.put(key, *completion.operation.report);
             if (cached)
                 fresh_.insert(key.routerId);
@@ -57,6 +77,16 @@ RouterCoordinator::RouterCoordinator(TaskManager &tasks, LanController &lan, QOb
                     it = pending_.erase(it);
                 } else
                     ++it;
+            }
+        }
+        emit changed();
+    });
+    connect(&sessions_, &RouterSessions::lastSynchronizedChanged, this, [this](QUuid router, QDateTime at) {
+        if (auto *repository = lan_.repository()) {
+            auto preferences = repository->routerPreferences(router);
+            if (preferences) {
+                preferences.value().lastSynchronizedAt = at;
+                repository->saveRouterPreferences(preferences.value());
             }
         }
         emit changed();
@@ -178,7 +208,11 @@ Result<RouterCall> RouterCoordinator::callFor(const QUuid &router) const {
                             permit.value(),
                             context.value().workspaceId,
                             epochs_.value(router),
-                            firmware_.value(router)};
+                            firmware_.value(router),
+                            {},
+                            {},
+                            {},
+                            {}};
             auto preferences = lan_.repository()->routerPreferences(router);
             auto policy = lan_.repository()->routerAccessPolicy(router);
             if (!preferences)
