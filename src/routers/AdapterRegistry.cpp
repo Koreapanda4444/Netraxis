@@ -19,13 +19,14 @@ class ManualAdapter final : public IRouterAdapter {
         auto valid = validateRouterCall(call);
         if (!valid)
             return Result<RouterProbeReport>::failure(valid.error());
-        auto observed = observeConfiguredEndpoint(call.profile.endpoint, task);
+        auto observed = observeConfiguredEndpoint(call, task);
         if (!observed)
             return Result<RouterProbeReport>::failure(observed.error());
         RouterProbeReport report;
         report.identity.protocol = observed.value().protocol;
         report.checkedAt = observed.value().checkedAt;
         report.httpStatus = observed.value().httpStatus;
+        report.peerCertificateSha256 = observed.value().peerCertificateSha256;
         report.revision = "manual-http-v1";
         report.transportDetail = "The exact configured endpoint returned HTTP " +
                                  QString::number(report.httpStatus) +

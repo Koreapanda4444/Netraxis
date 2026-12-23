@@ -177,3 +177,35 @@ Status CoreRepository::finishRouterOperation(const QUuid &id, RouterOperationSta
                : Status::failure(storageError("Record router operation result"));
 }
 } // namespace netraxis
+namespace netraxis {
+Result<RouterAccessPolicy> CoreRepository::routerAccessPolicy(const QUuid &router) {
+    auto ready = store_.checkThread();
+    if (!ready)
+        return Result<RouterAccessPolicy>::failure(ready.error());
+    QSqlQuery q(store_.database());
+    q.prepare("SELECT t.payload FROM routers r LEFT JOIN router_trust t ON t.router_id=r.id WHERE r.id=?");
+    q.addBindValue(key(router));
+    if (!q.exec())
+        return Result<RouterAccessPolicy>::failure(storageError("Read router trust policy"));
+    if (!q.next())
+        return Result<RouterAccessPolicy>::failure(
+            {ErrorCode::Conflict, "The router profile no longer exists.", false, "router_repository"});
+    if (q.value(0).isNull())
+        return Result<RouterAccessPolicy>::success({});
+    return RouterAccessPolicy::fromJson(QJsonDocument::fromJson(q.value(0).toByteArray()).object());
+}
+Status CoreRepository::saveRouterAccessPolicy(const QUuid &router, const RouterAccessPolicy &policy) {
+    auto ready = store_.checkThread();
+    if (!ready)
+        return ready;
+    auto valid = policy.validate();
+    if (!valid)
+        return valid;
+    QSqlQuery q(store_.database());
+    q.prepare("INSERT INTO router_trust(router_id,payload) VALUES(?,?) ON CONFLICT(router_id) DO UPDATE SET "
+              "payload=excluded.payload");
+    q.addBindValue(key(router));
+    q.addBindValue(QString::fromUtf8(QJsonDocument(policy.toJson()).toJson(QJsonDocument::Compact)));
+    return q.exec() ? success() : Status::failure(storageError("Save router trust policy"));
+}
+} // namespace netraxis

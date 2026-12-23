@@ -4,6 +4,7 @@
 #include "domain/RouterPreferences.h"
 #include "domain/RouterBinding.h"
 #include "domain/RouterOperation.h"
+#include "domain/RouterAccessPolicy.h"
 #include "domain/Evidence.h"
 #include "domain/WorkspaceFingerprint.h"
 #include "domain/WorkspaceObservation.h"
@@ -31,6 +32,8 @@ class CoreRepository final {
     Result<RouterOperationRecord> prepareRouterOperation(const RouterOperationRecord &record);
     Result<std::optional<RouterOperationRecord>> routerOperation(const QUuid &id);
     Status finishRouterOperation(const QUuid &id, RouterOperationState state);
+    Result<RouterAccessPolicy> routerAccessPolicy(const QUuid &router);
+    Status saveRouterAccessPolicy(const QUuid &router, const RouterAccessPolicy &policy);
     Result<QVector<RouterProfile>> routers(const QUuid &workspace);
     Status save(const LanDevice &value);
     Result<QVector<LanDevice>> devices(const QUuid &workspace);

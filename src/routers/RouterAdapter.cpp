@@ -51,6 +51,11 @@ Status RouterProbeReport::validate(const QUuid &router) const {
         httpStatus > 599 || (administrator && !authenticated))
         return Status::failure(
             {ErrorCode::InvalidInput, "The router probe report is invalid.", false, "router_probe"});
+    if (!peerCertificateSha256.isEmpty() &&
+        (peerCertificateSha256.size() != 64 ||
+         QByteArray::fromHex(peerCertificateSha256).toHex() != peerCertificateSha256))
+        return Status::failure(
+            {ErrorCode::CorruptData, "The reported TLS identity is invalid.", false, "router_probe"});
     QSet<RouterCapabilityKind> kinds, metadataKinds;
     for (const auto &capability : capabilities) {
         valid = capability.validate(router);
@@ -96,11 +101,13 @@ Status validateRouterCall(const RouterCall &call) {
         return Status::failure({ErrorCode::Conflict, "The router is not linked to the active workspace.",
                                 false, "router_adapter"});
     auto address = IpAddress::parse(call.profile.endpoint.host());
-    if (!address || !call.permit.scope().contains(address.value()))
+    if (address && !call.permit.scope().contains(address.value()))
+        return Status::failure({ErrorCode::Conflict,
+                                "The router endpoint is outside the authorized LAN subnet.", false,
+                                "router_adapter"});
+    if (!address && (call.profile.endpoint.host().size() > 253 || call.profile.endpoint.host().contains('*')))
         return Status::failure(
-            {ErrorCode::Unsupported,
-             "Diagnostics require a numeric router endpoint inside the authorized LAN subnet.", false,
-             "router_adapter"});
+            {ErrorCode::InvalidInput, "The registered router hostname is invalid.", false, "router_adapter"});
     return success();
 }
 Result<RouterIdentity> IRouterAdapter::identity(const RouterCall &, const TaskContext &) {

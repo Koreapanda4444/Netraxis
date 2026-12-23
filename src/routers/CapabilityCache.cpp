@@ -1,4 +1,5 @@
 #include "CapabilityCache.h"
+#include "domain/RouterAccessPolicy.h"
 #include <QCryptographicHash>
 #include <QJsonDocument>
 namespace netraxis {
@@ -24,6 +25,7 @@ CapabilityCacheKey capabilityCacheKey(const RouterCall &call) {
                         {"endpoint", call.profile.endpoint.toString(QUrl::FullyEncoded)},
                         {"credential_ref", call.profile.credentialRef},
                         {"plaintext", call.profile.plaintextAcknowledged}};
+    profile.insert("trust_policy", call.access ? call.access->toJson() : RouterAccessPolicy{}.toJson());
     auto revision = QCryptographicHash::hash(QJsonDocument(profile).toJson(QJsonDocument::Compact),
                                              QCryptographicHash::Sha256)
                         .toHex();

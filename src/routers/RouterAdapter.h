@@ -32,6 +32,7 @@ struct RouterCall {
     QString principal;
     std::shared_ptr<const RouterSession> session;
     std::shared_ptr<const RouterAccessPolicy> access;
+    QByteArray approvedPeerCertificateSha256;
 };
 struct RouterSession {
     QUuid id, routerId;
@@ -56,6 +57,7 @@ struct RouterProbeReport {
     QVector<RouterSettingSchema> schemas;
     QString revision, transportDetail;
     int httpStatus = 0;
+    QByteArray peerCertificateSha256;
     bool authenticated = false, administrator = false;
     Status validate(const QUuid &router) const;
 };
