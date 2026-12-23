@@ -62,6 +62,13 @@ struct RouterProbeReport {
     Status validate(const QUuid &router) const;
 };
 Status validateRouterCall(const RouterCall &call);
+// Optional preflight contract: unavailable built-in providers must reject login before vault or network
+// access.
+class IRouterAuthenticationContract {
+  public:
+    virtual ~IRouterAuthenticationContract() = default;
+    virtual Status authenticationSupport(const RouterCall &) const = 0;
+};
 // Providers run outside the UI thread under their registry gate. They must honor cancellation,
 // bound replies and use only documented operations against the explicitly configured endpoint.
 // SecretValue remains caller-owned; authenticate must not persist plaintext credentials.

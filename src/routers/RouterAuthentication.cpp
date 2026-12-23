@@ -153,6 +153,20 @@ void RouterAuthentication::login(const QUuid &id, std::shared_ptr<SecretValue> p
         emit changed();
         return;
     }
+    if (auto contract = std::dynamic_pointer_cast<IRouterAuthenticationContract>(handle.value().adapter)) {
+        auto supported = contract->authenticationSupport(call.value());
+        if (!supported) {
+            message_ = supported.error().message;
+            emit changed();
+            return;
+        }
+    }
+    if (save && call.value().profile.endpoint.scheme() != "https") {
+        message_ = "Saved password reuse requires an approved HTTPS identity. Explicit HTTP logins use a "
+                   "password for this session only.";
+        emit changed();
+        return;
+    }
     const auto previousState = coordinator_.sessions().view(id).state;
     if (automatic &&
         (!automaticReady_.contains(id) || previousState != RouterAuthState::Expired || !binding.value()))

@@ -1,6 +1,7 @@
 #include "AdapterRegistry.h"
 #include "RouterProbe.h"
 #include "OpenWrtAdapter.h"
+#include "IpTimeSupport.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -11,8 +12,13 @@
 #include <algorithm>
 namespace netraxis {
 namespace {
-class ManualAdapter final : public IRouterAdapter {
+class ManualAdapter final : public IRouterAdapter, public IRouterAuthenticationContract {
   public:
+    Status authenticationSupport(const RouterCall &) const override {
+        return Status::failure({ErrorCode::Unsupported,
+                                "The manual endpoint adapter does not provide authentication.", false,
+                                "router_auth_unsupported"});
+    }
     AdapterDescriptor descriptor() const override {
         return {"manual", "Configured HTTP endpoint", "1.0.0", {"http", "https"}, -100};
     }
@@ -60,6 +66,7 @@ QString bundledPath() { return QDir(QCoreApplication::applicationDirPath()).file
 AdapterRegistry::AdapterRegistry() {
     add(std::make_shared<ManualAdapter>());
     add(std::make_shared<OpenWrtAdapter>());
+    add(std::make_shared<IpTimeAdapter>());
 }
 Status AdapterRegistry::add(std::shared_ptr<IRouterAdapter> adapter) {
     if (!adapter)

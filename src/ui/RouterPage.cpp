@@ -1,4 +1,5 @@
 #include "RouterPage.h"
+#include "IpTimeSupportPage.h"
 #include <QComboBox>
 #include <QCheckBox>
 #include <QDialog>
@@ -56,9 +57,9 @@ RouterPage::RouterPage(RouterCoordinator &coordinator, QWidget *parent)
     message_ = label();
     layout->addWidget(message_);
     auto *help = label();
-    help->setText(
-        tr("Register and link routers in Workspaces. Authorize their current subnet in Devices. Diagnostics "
-           "query only the selected configured endpoint; no router configuration is changed."));
+    help->setText(tr("Register routers here or link profiles in Workspaces. Authorize their current subnet "
+                     "in Devices. Diagnostics "
+                     "query only the selected configured endpoint; no router configuration is changed."));
     layout->addWidget(help);
     routers_ = table(
         {tr("Router"), tr("Configured endpoint"), tr("Adapter"), tr("Last diagnostic"), tr("Checked (UTC)")});
@@ -135,9 +136,7 @@ RouterPage::RouterPage(RouterCoordinator &coordinator, QWidget *parent)
     auto *tabs = new QTabWidget;
     layout->addWidget(tabs, 1);
     data_ = new RouterDataPage(coordinator_, this);
-    tabs->addTab(data_, tr("OpenWrt device data"));
     mappings_ = new PortMappingPage(coordinator_, this);
-    tabs->addTab(mappings_, tr("Gateway port mappings"));
     auto *detail = new QWidget;
     auto *detailLayout = new QVBoxLayout(detail);
     identity_ = label();
@@ -158,6 +157,9 @@ RouterPage::RouterPage(RouterCoordinator &coordinator, QWidget *parent)
     scroll->setWidgetResizable(true);
     scroll->setWidget(controls_);
     tabs->addTab(scroll, tr("Settings drafts"));
+    tabs->addTab(data_, tr("OpenWrt device data"));
+    tabs->addTab(mappings_, tr("Gateway port mappings"));
+    tabs->addTab(new IpTimeSupportPage(this), tr("ipTIME support matrix"));
     connect(&coordinator_, &RouterCoordinator::changed, this, &RouterPage::reload);
     connect(routers_, &QTableWidget::itemSelectionChanged, this, &RouterPage::selected);
     connect(diagnose, &QPushButton::clicked, this, [this] {
@@ -328,6 +330,23 @@ void RouterPage::login() {
     if (selectedId().isNull())
         return;
     const auto id = selectedId();
+    auto call = coordinator_.callFor(id);
+    if (!call) {
+        message_->setText(call.error().message);
+        return;
+    }
+    auto handle = coordinator_.registry().find(call.value().profile.adapterId);
+    if (!handle) {
+        message_->setText(handle.error().message);
+        return;
+    }
+    if (auto contract = std::dynamic_pointer_cast<IRouterAuthenticationContract>(handle.value().adapter)) {
+        auto support = contract->authenticationSupport(call.value());
+        if (!support) {
+            message_->setText(support.error().message);
+            return;
+        }
+    }
     QDialog dialog(this);
     dialog.setWindowTitle(tr("Log in to selected router"));
     QFormLayout form(&dialog);
@@ -336,6 +355,13 @@ void RouterPage::login() {
     password.setMaxLength(4096);
     QCheckBox saved(tr("Use previously saved password")),
         remember(tr("Save this password in the OS secure vault"));
+    auto profiles = coordinator_.profiles();
+    if (profiles)
+        for (const auto &profile : profiles.value())
+            if (profile.id == id) {
+                saved.setEnabled(profile.endpoint.scheme() == "https" && !profile.credentialRef.isEmpty());
+                remember.setEnabled(profile.endpoint.scheme() == "https" && profile.credentialRef.isEmpty());
+            }
     form.addRow(tr("Password"), &password);
     form.addRow(&saved);
     form.addRow(&remember);

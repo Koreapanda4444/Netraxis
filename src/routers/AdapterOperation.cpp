@@ -1,6 +1,7 @@
 #include "AdapterOperation.h"
 #include <QRegularExpression>
 #include <cmath>
+#include <algorithm>
 namespace netraxis {
 AdapterFailure classifyAdapterError(const Error &error) {
     if (error.component == "router_tls")
@@ -112,7 +113,14 @@ AdapterOperationResult describeProbeResult(const RouterCall &call, const Result<
     result.httpStatus = probe.value().httpStatus;
     result.report = probe.value();
     result.diagnosticCode = "router_probe";
-    if (result.httpStatus == 401)
+    const bool allUnsupported = std::all_of(
+        probe.value().capabilities.begin(), probe.value().capabilities.end(), [](const auto &feature) {
+            return feature.state.availability == Availability::Unsupported && !feature.canRead &&
+                   !feature.canWrite;
+        });
+    if (allUnsupported && !probe.value().identity.evidence)
+        result.failure = AdapterFailure::Unsupported;
+    else if (result.httpStatus == 401)
         result.failure = AdapterFailure::AuthenticationRequired;
     else if (result.httpStatus == 403)
         result.failure = AdapterFailure::PermissionDenied;
