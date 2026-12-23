@@ -264,7 +264,7 @@ void RouterCoordinator::diagnose(const QUuid &router, bool refresh) {
             return TaskResult::success(
                 QVariant::fromValue(RouterDiagnosticCompletion{captured.workspace, key, outcome}));
         },
-        5000);
+        captured.profile.adapterId == "openwrt" ? 15000 : 5000);
     if (job) {
         pending_.insert(job.value(), Pending{captured, key});
         message_ = "Checking the exact configured endpoint and adapter-reported features…";

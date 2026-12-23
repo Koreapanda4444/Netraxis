@@ -1,5 +1,6 @@
 #include "AdapterRegistry.h"
 #include "RouterProbe.h"
+#include "OpenWrtAdapter.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -56,7 +57,10 @@ Error invalidPlugin(const QString &reason) {
 }
 QString bundledPath() { return QDir(QCoreApplication::applicationDirPath()).filePath("plugins/routers"); }
 } // namespace
-AdapterRegistry::AdapterRegistry() { add(std::make_shared<ManualAdapter>()); }
+AdapterRegistry::AdapterRegistry() {
+    add(std::make_shared<ManualAdapter>());
+    add(std::make_shared<OpenWrtAdapter>());
+}
 Status AdapterRegistry::add(std::shared_ptr<IRouterAdapter> adapter) {
     if (!adapter)
         return Status::failure(invalidPlugin("A router adapter instance is required."));

@@ -2,6 +2,7 @@
 #include "routers/RouterCoordinator.h"
 #include "RouterControls.h"
 #include "PortMappingPage.h"
+#include "RouterDataPage.h"
 #include "routers/RouterAuthentication.h"
 #include <QWidget>
 class QTableWidget;
@@ -27,6 +28,7 @@ class RouterPage final : public QWidget {
     QLabel *message_, *identity_, *health_;
     RouterControls *controls_;
     PortMappingPage *mappings_;
+    RouterDataPage *data_;
     QString shownReport_;
 };
 } // namespace netraxis

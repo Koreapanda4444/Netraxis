@@ -134,6 +134,8 @@ RouterPage::RouterPage(RouterCoordinator &coordinator, QWidget *parent)
     layout->addLayout(diagnosticActions);
     auto *tabs = new QTabWidget;
     layout->addWidget(tabs, 1);
+    data_ = new RouterDataPage(coordinator_, this);
+    tabs->addTab(data_, tr("OpenWrt device data"));
     mappings_ = new PortMappingPage(coordinator_, this);
     tabs->addTab(mappings_, tr("Gateway port mappings"));
     auto *detail = new QWidget;
@@ -224,6 +226,7 @@ void RouterPage::reload() {
 void RouterPage::selected() {
     auto id = selectedId();
     mappings_->setRouter(id);
+    data_->setRouter(id);
     auto gateway = coordinator_.gateway(id);
     gateway_->setText(gateway ? tr("Native default gateway: %1 · Local address: %2 · Interface: %3\nSource: "
                                    "%4 · Observed: %5. Internet reachability remains unverified.")
