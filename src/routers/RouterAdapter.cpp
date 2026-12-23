@@ -124,3 +124,9 @@ Result<RouterProbeReport> IRouterAdapter::probe(const RouterCall &, const TaskCo
     return Result<RouterProbeReport>::failure(unsupported());
 }
 } // namespace netraxis
+
+namespace netraxis {
+Status IRouterAdapter::logout(const RouterCall &, const RouterSession &, const TaskContext &) {
+    return Status::failure(unsupported());
+}
+} // namespace netraxis

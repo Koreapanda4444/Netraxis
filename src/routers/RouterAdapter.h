@@ -20,6 +20,8 @@ struct RouterIdentity {
     QString stableDeviceId;
     Status validate(const QUuid &router) const;
 };
+struct RouterSession;
+struct RouterAccessPolicy;
 struct RouterCall {
     RouterProfile profile;
     WorkspaceContext workspace;
@@ -27,12 +29,19 @@ struct RouterCall {
     QUuid linkedWorkspace;
     quint64 sessionEpoch = 0;
     QString firmware;
+    QString principal;
+    std::shared_ptr<const RouterSession> session;
+    std::shared_ptr<const RouterAccessPolicy> access;
 };
 struct RouterSession {
     QUuid id, routerId;
     QString principal;
     bool administrator = false;
     QDateTime expiresAt;
+    std::shared_ptr<SecretValue> token;
+    QStringList scopes;
+    QByteArray environmentSignature, peerCertificateSha256;
+    quint64 epoch = 0;
 };
 struct RouterWriteRequest {
     QString resource, schemaId;
@@ -65,6 +74,7 @@ class IRouterAdapter {
     virtual Result<QJsonObject> read(const RouterCall &, const QString &resource, const TaskContext &);
     virtual Result<QJsonObject> write(const RouterCall &, const RouterWriteRequest &, const TaskContext &);
     virtual Result<RouterProbeReport> probe(const RouterCall &, const TaskContext &);
+    virtual Status logout(const RouterCall &, const RouterSession &, const TaskContext &);
 };
 } // namespace netraxis
 #define NetraxisRouterAdapterIID "io.netraxis.RouterAdapter/2.0"
