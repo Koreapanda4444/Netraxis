@@ -32,6 +32,7 @@ class CoreRepository final {
     Status forgetRouterBinding(const QUuid &router);
     Result<RouterOperationRecord> prepareRouterOperation(const RouterOperationRecord &record);
     Result<std::optional<RouterOperationRecord>> routerOperation(const QUuid &id);
+    Result<QVector<RouterOperationRecord>> unresolvedRouterOperations(const QUuid &router);
     Status finishRouterOperation(const QUuid &id, RouterOperationState state);
     Result<RouterAccessPolicy> routerAccessPolicy(const QUuid &router);
     Status saveRouterAccessPolicy(const QUuid &router, const RouterAccessPolicy &policy);

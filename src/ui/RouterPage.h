@@ -1,6 +1,7 @@
 #pragma once
 #include "routers/RouterCoordinator.h"
 #include "RouterControls.h"
+#include "PortMappingPage.h"
 #include "routers/RouterAuthentication.h"
 #include <QWidget>
 class QTableWidget;
@@ -25,6 +26,7 @@ class RouterPage final : public QWidget {
     QComboBox *adapters_;
     QLabel *message_, *identity_, *health_;
     RouterControls *controls_;
+    PortMappingPage *mappings_;
     QString shownReport_;
 };
 } // namespace netraxis

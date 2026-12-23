@@ -221,3 +221,29 @@ Status CoreRepository::forgetRouterBinding(const QUuid &router) {
     return q.exec() ? success() : Status::failure(storageError("Forget router identity"));
 }
 } // namespace netraxis
+
+namespace netraxis {
+Result<QVector<RouterOperationRecord>> CoreRepository::unresolvedRouterOperations(const QUuid &router) {
+    auto ready = store_.checkThread();
+    if (!ready)
+        return Result<QVector<RouterOperationRecord>>::failure(ready.error());
+    QSqlQuery q(store_.database());
+    q.prepare("SELECT id FROM router_operations WHERE router_id=? AND state IN (?,?) ORDER BY created_at "
+              "DESC LIMIT 256");
+    q.addBindValue(key(router));
+    q.addBindValue(int(RouterOperationState::InFlight));
+    q.addBindValue(int(RouterOperationState::Uncertain));
+    if (!q.exec())
+        return Result<QVector<RouterOperationRecord>>::failure(
+            storageError("Read unresolved router operations"));
+    QVector<RouterOperationRecord> records;
+    while (q.next()) {
+        auto record = routerOperation(QUuid(q.value(0).toString()));
+        if (!record)
+            return Result<QVector<RouterOperationRecord>>::failure(record.error());
+        if (record.value())
+            records << *record.value();
+    }
+    return Result<QVector<RouterOperationRecord>>::success(records);
+}
+} // namespace netraxis
