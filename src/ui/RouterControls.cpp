@@ -109,7 +109,8 @@ void RouterControls::setReport(const RouterProbeReport &report, const QString &a
             line->addWidget(editor);
             form->addRow(label(field.label + (field.required ? " *" : "")), container);
         }
-        auto *validate = new QPushButton(tr("Validate draft"));
+        auto *validate =
+            new QPushButton(schema.adapterId == "openwrt" ? tr("Review change…") : tr("Validate draft"));
         validate->setObjectName("validate_" + schema.id);
         validate->setEnabled(writable);
         auto *result = label({});
@@ -159,7 +160,10 @@ void RouterControls::setReport(const RouterProbeReport &report, const QString &a
                                                                              report, schema, values)
                                                        : Result<QJsonObject>::failure(current.error())
                                              : validateRouterSettings(schema, values);
-                    result->setText(validated ? tr("Draft validated. No changes have been submitted.")
+                    result->setText(validated ? (schema.adapterId == "openwrt"
+                                                     ? tr("Draft validated. Reading before state for review; "
+                                                          "nothing has been applied.")
+                                                     : tr("Draft validated. No changes have been submitted."))
                                               : validated.error().message);
                     if (validated)
                         emit draftValidated(schema, validated.value());

@@ -246,6 +246,27 @@ Result<RouterProbeReport> OpenWrtAdapter::probe(const RouterCall &call, const Ta
                                 Verification::Skipped,
                                 "The required API read was unavailable or denied; no fallback is used."};
     }
+    if (supportedOpenWrtWrites(board.value())) {
+        auto configs = mutationConfigs(call, task);
+        if (configs) {
+            report.schemas = openWrtSchemas(call, board.value(), methods.value(), configs.value());
+            for (auto &capability : report.capabilities)
+                for (const auto &schema : report.schemas)
+                    if (schema.capability == capability.kind && capability.canRead) {
+                        capability.canWrite = true;
+                        capability.state = {Availability::Supported, Verification::Healthy,
+                                            "Installed methods, stable firmware and session ACL permit the "
+                                            "guarded setting subset."};
+                        capability.evidence =
+                            openWrtEvidence(call, "uci.change-contract", Availability::Supported);
+                        capability.limitation =
+                            "Preview, explicit approval, one-use plans and verified readback are required. "
+                            "Only this session's created reservations/forwards/rules are editable; existing "
+                            "DNS and AP/radio settings have separate constrained forms. Physical-router "
+                            "behavior remains unverified.";
+                    }
+        }
+    }
     auto valid = report.validate(call.profile.id);
     return valid ? Result<RouterProbeReport>::success(report)
                  : Result<RouterProbeReport>::failure(valid.error());

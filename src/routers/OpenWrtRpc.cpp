@@ -164,7 +164,8 @@ Result<QJsonObject> OpenWrtRpc::call(const RouterCall &call, const QString &obje
     return Result<QJsonObject>::success(array[1].toObject());
 }
 Result<OpenWrtMethods> OpenWrtRpc::methods(const RouterCall &call, const TaskContext &task) {
-    const QStringList known{"system", "network.interface", "network.device", "uci", "luci-rpc", "session"};
+    const QStringList known{"system", "network.interface", "network.device", "network.wireless",
+                            "uci",    "luci-rpc",          "session"};
     QJsonArray paths;
     for (const auto &path : known)
         paths << path;

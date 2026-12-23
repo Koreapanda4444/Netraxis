@@ -152,6 +152,7 @@ RouterPage::RouterPage(RouterCoordinator &coordinator, QWidget *parent)
     detailLayout->addWidget(capabilities_);
     tabs->addTab(detail, tr("Identity and capabilities"));
     controls_ = new RouterControls;
+    connect(controls_, &RouterControls::draftValidated, data_, &RouterDataPage::preview);
     controls_->setContextResolver([this] { return coordinator_.callFor(selectedId()); });
     auto *scroll = new QScrollArea;
     scroll->setWidgetResizable(true);
