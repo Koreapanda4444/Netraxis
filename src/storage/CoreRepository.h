@@ -1,6 +1,7 @@
 #pragma once
 #include "SqliteStore.h"
 #include "domain/DeviceModels.h"
+#include "domain/RouterPreferences.h"
 #include "domain/Evidence.h"
 #include "domain/WorkspaceFingerprint.h"
 #include "domain/WorkspaceObservation.h"
@@ -21,6 +22,8 @@ class CoreRepository final {
     Status save(const NetworkInterface &value);
     Result<QVector<NetworkInterface>> interfaces(const QUuid &host);
     Status save(const RouterProfile &value);
+    Result<RouterPreferences> routerPreferences(const QUuid &router);
+    Status saveRouterPreferences(const RouterPreferences &preferences);
     Result<QVector<RouterProfile>> routers(const QUuid &workspace);
     Status save(const LanDevice &value);
     Result<QVector<LanDevice>> devices(const QUuid &workspace);
