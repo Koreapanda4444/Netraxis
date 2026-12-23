@@ -46,3 +46,42 @@ Status CoreRepository::saveRouterPreferences(const RouterPreferences &preference
     return query.exec() ? success() : Status::failure(storageError("Save router preferences"));
 }
 } // namespace netraxis
+namespace netraxis {
+Result<std::optional<RouterIdentityBinding>> CoreRepository::routerBinding(const QUuid &router) {
+    auto ready = store_.checkThread();
+    if (!ready)
+        return Result<std::optional<RouterIdentityBinding>>::failure(ready.error());
+    QSqlQuery q(store_.database());
+    q.prepare("SELECT b.payload FROM routers r LEFT JOIN router_identity_bindings b ON b.router_id=r.id "
+              "WHERE r.id=?");
+    q.addBindValue(key(router));
+    if (!q.exec())
+        return Result<std::optional<RouterIdentityBinding>>::failure(
+            storageError("Read router identity binding"));
+    if (!q.next())
+        return Result<std::optional<RouterIdentityBinding>>::failure(
+            {ErrorCode::Conflict, "The router profile no longer exists.", false, "router_repository"});
+    if (q.value(0).isNull())
+        return Result<std::optional<RouterIdentityBinding>>::success({});
+    auto doc = QJsonDocument::fromJson(q.value(0).toByteArray());
+    auto binding = RouterIdentityBinding::fromJson(doc.object());
+    if (!binding || binding.value().routerId != router)
+        return Result<std::optional<RouterIdentityBinding>>::failure(
+            {ErrorCode::CorruptData, "Stored router identity is inconsistent.", false, "router_repository"});
+    return Result<std::optional<RouterIdentityBinding>>::success(binding.value());
+}
+Status CoreRepository::saveRouterBinding(const RouterIdentityBinding &binding) {
+    auto ready = store_.checkThread();
+    if (!ready)
+        return ready;
+    auto valid = binding.validate();
+    if (!valid)
+        return valid;
+    QSqlQuery q(store_.database());
+    q.prepare("INSERT INTO router_identity_bindings(router_id,payload) VALUES(?,?) ON CONFLICT(router_id) DO "
+              "UPDATE SET payload=excluded.payload");
+    q.addBindValue(key(binding.routerId));
+    q.addBindValue(QString::fromUtf8(QJsonDocument(binding.toJson()).toJson(QJsonDocument::Compact)));
+    return q.exec() ? success() : Status::failure(storageError("Save approved router identity"));
+}
+} // namespace netraxis

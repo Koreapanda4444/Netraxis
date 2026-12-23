@@ -25,7 +25,7 @@ Status RouterIdentity::validate(const QUuid &router) const {
         if (value.size() > 256)
             return Status::failure({ErrorCode::InvalidInput, "Router identity exceeds its field limit.",
                                     false, "router_adapter"});
-    if (operatingSystemVersion.segmentCount() > 8)
+    if (operatingSystemVersion.segmentCount() > 8 || stableDeviceId.size() > 512)
         return Status::failure(
             {ErrorCode::InvalidInput, "Invalid device OS version.", false, "router_adapter"});
     if (evidence) {
@@ -37,7 +37,7 @@ Status RouterIdentity::validate(const QUuid &router) const {
                                     "Router identity requires a report from the selected router.", false,
                                     "router_adapter"});
     } else if (!manufacturer.isEmpty() || !model.isEmpty() || !operatingSystem.isEmpty() ||
-               !firmware.isEmpty() || !operatingSystemVersion.isNull())
+               !firmware.isEmpty() || !operatingSystemVersion.isNull() || !stableDeviceId.isEmpty())
         return Status::failure({ErrorCode::InvalidInput, "Unreported router identity must remain unverified.",
                                 false, "router_adapter"});
     return success();

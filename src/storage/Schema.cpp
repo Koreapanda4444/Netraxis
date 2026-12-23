@@ -111,6 +111,8 @@ Status Schema::migrate(SqliteStore &store) {
                             "NOT NULL DEFAULT 0 CHECK(favorite IN(0,1)))"});
         if (version < 10)
             statements.append(QStringList{"CREATE TABLE router_preferences(router_id TEXT PRIMARY KEY REFERENCES routers(id) ON DELETE CASCADE,payload TEXT NOT NULL)"});
+        if (version < 11)
+            statements.append(QStringList{"CREATE TABLE router_identity_bindings(router_id TEXT PRIMARY KEY REFERENCES routers(id) ON DELETE CASCADE,payload TEXT NOT NULL)"});
         for (const auto &sql : statements) {
             auto result = store.exec(sql);
             if (!result)

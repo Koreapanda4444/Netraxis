@@ -17,6 +17,7 @@ struct RouterIdentity {
     QString manufacturer, model, operatingSystem, firmware, protocol;
     QVersionNumber operatingSystemVersion;
     std::optional<Evidence> evidence;
+    QString stableDeviceId;
     Status validate(const QUuid &router) const;
 };
 struct RouterCall {
@@ -66,5 +67,5 @@ class IRouterAdapter {
     virtual Result<RouterProbeReport> probe(const RouterCall &, const TaskContext &);
 };
 } // namespace netraxis
-#define NetraxisRouterAdapterIID "io.netraxis.RouterAdapter/1.0"
+#define NetraxisRouterAdapterIID "io.netraxis.RouterAdapter/2.0"
 Q_DECLARE_INTERFACE(netraxis::IRouterAdapter, NetraxisRouterAdapterIID)

@@ -118,8 +118,8 @@ Status AdapterRegistry::loadTrustedFile(const QString &path, bool userSelected) 
     auto manifest = metadata.value("MetaData").toObject();
     if (metadata.value("IID").toString() != NetraxisRouterAdapterIID ||
         QJsonDocument(metadata).toJson(QJsonDocument::Compact).size() > 32768 ||
-        manifest.value("api").toInt(-1) != 1 || !manifest.value("api").isDouble() ||
-        manifest.value("api").toDouble() != 1 || !manifest.value("id").isString() ||
+        manifest.value("api").toInt(-1) != 2 || !manifest.value("api").isDouble() ||
+        manifest.value("api").toDouble() != 2 || !manifest.value("id").isString() ||
         !manifest.value("version").isString() || adapters_.contains(manifest.value("id").toString()))
         return Status::failure(
             invalidPlugin("The adapter manifest is incompatible or duplicates an installed identifier."));

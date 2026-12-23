@@ -1,6 +1,6 @@
 # Router adapters
 
-Netraxis loads native adapters implementing `IRouterAdapter` from `src/routers/RouterAdapter.h`. Build against the same Netraxis checkout, Qt version, compiler ABI and architecture as the host. The interface identifier is `io.netraxis.RouterAdapter/1.0`.
+Netraxis loads native adapters implementing `IRouterAdapter` from `src/routers/RouterAdapter.h`. Build against the same Netraxis checkout, Qt version, compiler ABI and architecture as the host. The interface identifier is `io.netraxis.RouterAdapter/2.0`.
 
 A provider implements `descriptor()` and the documented operations it supports. Unimplemented identity, authentication, list, read, write and probe operations return `Unsupported`. A profile explicitly selects an adapter ID; priority orders compatible candidates and never substitutes a different vendor automatically.
 
@@ -25,7 +25,7 @@ Q_INTERFACES(netraxis::IRouterAdapter)
 The adjacent manifest identifies the API and must match the runtime descriptor:
 
 ```json
-{"api": 1, "id": "example.router", "version": "1.0.0"}
+{"api": 2, "id": "example.router", "version": "1.0.0"}
 ```
 
 IDs use lowercase letters, digits, dots, underscores and hyphens, beginning with a letter. IDs are unique; priorities range from -100 to 100. A registry accepts up to 64 adapters and libraries up to 64 MiB. Duplicate IDs, incompatible metadata and mismatched descriptors are rejected.
