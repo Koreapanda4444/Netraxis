@@ -1,4 +1,5 @@
 #include "ChangeExecutor.h"
+#include "ChangeVerification.h"
 namespace netraxis {
 namespace {
 Error blocked(const QString &s) { return {ErrorCode::Conflict, s, false, "change_executor"}; }
@@ -88,8 +89,27 @@ ChangeExecution executeChangePlan(const NetworkChangePlan &p, const ChangeApprov
             run.state = ChangeRunState::Uncertain;
             break;
         }
+        auto verification = verifyChangeState(step, p.context(), backend, task);
+        if (!verification.matched) {
+            result.state = ChangeStepState::Uncertain;
+            result.error = verification.error.value_or(blocked("Readback was inconclusive."));
+            result.evidence = verification.evidence;
+            run.error = result.error;
+            run.state = ChangeRunState::Uncertain;
+            journal.record(p.id(), result);
+            break;
+        }
+        result.state = ChangeStepState::Verified;
+        result.evidence = verification.evidence;
+        result.completedAt = QDateTime::currentDateTimeUtc();
+        recorded = journal.record(p.id(), result);
+        if (!recorded) {
+            run.error = recorded.error();
+            run.state = ChangeRunState::Uncertain;
+            break;
+        }
     }
-    if (applied == steps.size())
+    if (applied == steps.size() && run.state == ChangeRunState::Running)
         run.state = ChangeRunState::Completed;
     for (auto &step : run.steps)
         if (step.state == ChangeStepState::Planned) {
