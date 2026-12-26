@@ -1,0 +1,90 @@
+#include "RoutePath.h"
+#include <algorithm>
+namespace netraxis {
+RoutePath selectRoutePath(const PlatformSnapshot &s, const IpAddress &destination, const QUuid &interfaceId,
+                          const QString &table) {
+    RoutePath path;
+    path.destination = destination.text();
+    if (!s.routes.observations || !s.interfaces.observations) {
+        path.limitations << "Native routes or interfaces unavailable.";
+        return path;
+    }
+    int longest = -1;
+    for (const auto &o : *s.routes.observations) {
+        const auto &r = o.value;
+        if (!r.validate() || !r.destination || !r.destination->contains(destination) ||
+            o.evidence.freshness() != Freshness::Fresh || o.evidence.kind != EvidenceKind::Observed ||
+            (!interfaceId.isNull() && r.interfaceId != interfaceId) ||
+            (!table.isEmpty() && r.nativeTable != table))
+            continue;
+        const auto iface = std::find_if(
+            s.interfaces.observations->begin(), s.interfaces.observations->end(), [&](const auto &i) {
+                return i.value.id == r.interfaceId && i.value.operational == true &&
+                       i.evidence.freshness() == Freshness::Fresh;
+            });
+        if (iface == s.interfaces.observations->end())
+            continue;
+        int prefix = r.destination->prefix();
+        if (prefix < longest)
+            continue;
+        if (prefix > longest) {
+            path.candidates.clear();
+            longest = prefix;
+        }
+        path.candidates << o;
+    }
+    if (path.candidates.isEmpty()) {
+        path.limitations << "No fresh matching route on an operational interface.";
+        return path;
+    }
+    QSet<QString> tables;
+    bool allMetrics = true;
+    for (const auto &o : path.candidates) {
+        tables << o.value.nativeTable;
+        allMetrics &= o.value.metric.has_value();
+    }
+    if (tables.size() > 1) {
+        path.limitations << "Matching routes span routing tables; policy selection is unresolved.";
+        return path;
+    }
+    if (s.routingRules.observations && !s.routingRules.observations->isEmpty() && table.isEmpty()) {
+        path.limitations << "Policy routing is present; choose an applicable table after reviewing source "
+                            "and policy selectors.";
+        return path;
+    }
+    if (!allMetrics && path.candidates.size() > 1) {
+        path.limitations << "A competing route has an unknown metric.";
+        return path;
+    }
+    if (allMetrics) {
+        auto metric = (*std::min_element(
+                           path.candidates.begin(), path.candidates.end(),
+                           [](const auto &a, const auto &b) { return *a.value.metric < *b.value.metric; }))
+                          .value.metric;
+        path.candidates.erase(std::remove_if(path.candidates.begin(), path.candidates.end(),
+                                             [&](const auto &o) { return o.value.metric != metric; }),
+                              path.candidates.end());
+    }
+    if (path.candidates.size() != 1) {
+        path.limitations << "Equal-cost routes remain ambiguous.";
+        return path;
+    }
+    path.selected = path.candidates.first();
+    for (const auto &i : *s.interfaces.observations)
+        if (i.value.id == path.selected->value.interfaceId)
+            for (const auto &a : i.value.addresses)
+                if (a.address && a.address->isV4() == destination.isV4() &&
+                    !a.address->native().isLoopback() && !a.address->native().isLinkLocal()) {
+                    if (path.source) {
+                        path.source.reset();
+                        path.limitations
+                            << "Multiple source addresses; native source selection remains unverified.";
+                        return path;
+                    }
+                    path.source = a.address;
+                }
+    path.limitations << "Route selection uses the observed table and metric; responsiveness and "
+                        "source-specific OS policy require a live probe.";
+    return path;
+}
+} // namespace netraxis
