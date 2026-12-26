@@ -1,0 +1,14 @@
+#pragma once
+#include "ChangeCompensation.h"
+namespace netraxis {
+struct RecoveryPreparation {
+    ChangeJournalEntry original;
+    QVector<CompensationAction> actions;
+    std::optional<NetworkChangePlan> plan;
+    QStringList blockers;
+};
+Result<RecoveryPreparation> prepareRecovery(const ChangeJournalEntry &, const PublishedService &,
+                                            IChangeExecutionBackend &, const TaskContext &);
+ChangeExecution executeRecovery(const RecoveryPreparation &, const ChangeApproval &,
+                                IChangeExecutionBackend &, IChangeJournal &, const TaskContext &);
+} // namespace netraxis
