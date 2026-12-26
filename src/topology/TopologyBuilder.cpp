@@ -1,6 +1,80 @@
 #include "TopologyBuilder.h"
 #include <QSet>
 namespace netraxis {
+Status TopologyBuilder::devices(TopologyGraph &graph, const QVector<LanDeviceObservation> &devices,
+                                const QVector<AccessPointRecord> &aps) {
+    auto g = graph;
+    if (devices.size() > 512 || !validateAccessPointTopology(aps, g.workspaceId))
+        return Status::failure(
+            {ErrorCode::InvalidInput, "Invalid device or access point collection.", false, "topology"});
+    for (const auto &d : devices) {
+        if (!d.validate() || d.workspaceId != g.workspaceId || d.localHost)
+            continue;
+        TopologyNode n;
+        n.id = topologyId(g.workspaceId, "device/" + d.deviceId.toString());
+        n.subjectId = d.deviceId;
+        n.kind = TopologyNodeKind::Device;
+        n.label = d.hardwareAddress.isEmpty() ? "Observed device"
+                                              : QString::fromLatin1(d.hardwareAddress.toHex(':'));
+        for (const auto &a : d.addresses)
+            if (a.address && a.evidence.freshness() == Freshness::Fresh && n.evidence.size() < 16) {
+                TopologyAddress address{a.address->text(), a.address->bits(), "lan"};
+                if (std::none_of(n.addresses.begin(), n.addresses.end(),
+                                 [&](const auto &v) { return v.address == address.address; }))
+                    n.addresses << address;
+                n.evidence << a.evidence;
+            }
+        if (n.evidence.isEmpty() || g.node(n.id))
+            continue;
+        for (const auto &i : g.nodes)
+            if (i.subjectId == d.interfaceId &&
+                (i.kind == TopologyNodeKind::Interface || i.kind == TopologyNodeKind::Vpn)) {
+                TopologyEdge e;
+                e.id = topologyId(g.workspaceId, "neighbor/" + n.id.toString());
+                e.from = i.id;
+                e.to = n.id;
+                e.kind = TopologyEdgeKind::Neighbor;
+                e.basis = TopologyBasis::Inferred;
+                e.reason = "Observed address facts on this interface; DHCP and neighbor caches do not prove "
+                           "current reachability or physical adjacency.";
+                e.evidence = n.evidence;
+                g.edges << e;
+                break;
+            }
+        g.nodes << n;
+    }
+    for (const auto &a : aps) {
+        if (a.evidence.freshness() != Freshness::Fresh)
+            continue;
+        TopologyNode n;
+        n.id = topologyId(g.workspaceId, "ap/" + a.id.toString());
+        n.subjectId = a.id;
+        n.kind = TopologyNodeKind::AccessPoint;
+        n.label = QString::fromUtf8(a.ssid.toHex()) + " / " + QString::fromLatin1(a.bssid.toHex(':'));
+        n.platform = a.manufacturer;
+        n.evidence = {a.evidence};
+        if (g.node(n.id))
+            continue;
+        auto router = topologyId(g.workspaceId, "router/" + a.routerId.toString());
+        if (g.node(router)) {
+            TopologyEdge e;
+            e.id = topologyId(g.workspaceId, "ap-owner/" + a.id.toString());
+            e.from = router;
+            e.to = n.id;
+            e.kind = TopologyEdgeKind::ConfiguredEndpoint;
+            e.basis = TopologyBasis::Configured;
+            e.reason = "Access point reported by this router; mesh role " + accessPointRoleName(a.role) +
+                       ". Radio reachability untested.";
+            e.evidence = {a.evidence};
+            g.edges << e;
+        }
+        g.nodes << n;
+    }
+    auto v = g.validate();
+    if (v)
+        graph = std::move(g);
+    return v;
+}
 Status TopologyBuilder::routers(TopologyGraph &graph, const QVector<RouterProfile> &profiles) {
     auto g = graph;
     if (profiles.size() > 128)
