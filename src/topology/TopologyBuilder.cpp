@@ -1,6 +1,62 @@
 #include "TopologyBuilder.h"
 #include <QSet>
 namespace netraxis {
+Status TopologyBuilder::routers(TopologyGraph &graph, const QVector<RouterProfile> &profiles) {
+    auto g = graph;
+    if (profiles.size() > 128)
+        return Status::failure({ErrorCode::InvalidInput, "Too many router profiles.", false, "topology"});
+    for (const auto &p : profiles) {
+        if (!p.validate())
+            return Status::failure(
+                {ErrorCode::InvalidInput, "Invalid linked router profile.", false, "topology"});
+        auto id = topologyId(g.workspaceId, "router/" + p.id.toString());
+        if (g.node(id))
+            continue;
+        Evidence proof;
+        proof.id = QUuid::createUuid();
+        proof.subjectId = p.id;
+        proof.kind = EvidenceKind::UserDefined;
+        proof.source = "Registered router profile";
+        proof.authority = "Workspace link";
+        proof.observedAt = g.capturedAt;
+        proof.capability = Availability::Unknown;
+        TopologyNode n;
+        n.id = id;
+        n.subjectId = p.id;
+        n.kind = TopologyNodeKind::Router;
+        n.label = p.name;
+        n.platform = p.adapterId;
+        n.evidence = {proof};
+        auto ip = IpAddress::parse(p.endpoint.host());
+        if (ip)
+            n.addresses = {{ip.value().text(), ip.value().bits(), "configured"}};
+        QVector<TopologyEdge> links;
+        if (ip)
+            for (const auto &gateway : g.nodes)
+                if (gateway.kind == TopologyNodeKind::Gateway && gateway.fresh())
+                    for (const auto &a : gateway.addresses)
+                        if (a.address == ip.value().text()) {
+                            TopologyEdge e;
+                            e.id = topologyId(g.workspaceId, "profile-gateway/" + p.id.toString() + "/" +
+                                                                 gateway.id.toString());
+                            e.from = gateway.id;
+                            e.to = n.id;
+                            e.kind = TopologyEdgeKind::ConfiguredEndpoint;
+                            e.basis = TopologyBasis::Inferred;
+                            e.reason = "Configured management address matches an observed gateway. Address "
+                                       "equality does not establish device identity or accessibility.";
+                            e.evidence = gateway.evidence;
+                            e.evidence << proof;
+                            links << e;
+                        }
+        g.nodes << n;
+        g.edges += links;
+    }
+    auto valid = g.validate();
+    if (valid)
+        graph = std::move(g);
+    return valid;
+}
 Result<TopologyGraph> TopologyBuilder::host(const WorkspaceContext &context, const PlatformSnapshot &s) {
     TopologyGraph g;
     g.id = QUuid::createUuid();
