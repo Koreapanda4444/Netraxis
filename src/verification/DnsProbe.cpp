@@ -87,7 +87,8 @@ ProbeResult systemDns(const ProbeSpec &s, const TaskContext &t) {
     r.elapsedMs = elapsed.nsecsElapsed() / 1000000.0;
     r.metrics = {{"cache", "unknown; OS, Qt, hosts and upstream caches may apply"},
                  {"resolver", "OS-selected; not attributed to a particular DNS server"},
-                 {"recordFamily", s.ipv6 ? "AAAA" : "A"}};
+                 {"outputFamily", s.ipv6 ? "AAAA" : "A"},
+                 {"queryFamilies", "OS-managed; may query multiple record families"}};
     if (error) {
         QHostInfo::abortHostLookup(lookup);
         finishProbe(r, probeErrorOutcome(*error), "System resolver did not complete within the bounded task.",
