@@ -117,6 +117,8 @@ Status Schema::migrate(SqliteStore &store) {
             statements.append(QStringList{"CREATE TABLE router_operations(id TEXT PRIMARY KEY,router_id TEXT NOT NULL REFERENCES routers(id) ON DELETE CASCADE,workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,resource TEXT NOT NULL,target_digest BLOB NOT NULL,desired_digest BLOB NOT NULL,state INTEGER NOT NULL CHECK(state BETWEEN 0 AND 5),created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL)","CREATE INDEX router_operation_owner ON router_operations(router_id,updated_at)"});
         if (version < 13)
             statements.append(QStringList{"CREATE TABLE router_trust(router_id TEXT PRIMARY KEY REFERENCES routers(id) ON DELETE CASCADE,payload TEXT NOT NULL)"});
+        if (version < 14)
+            statements.append(QStringList{"CREATE TABLE published_services(id TEXT PRIMARY KEY,workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,state INTEGER NOT NULL CHECK(state BETWEEN 0 AND 5),created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL,payload TEXT NOT NULL)","CREATE INDEX publication_workspace ON published_services(workspace_id,updated_at)","CREATE TABLE managed_service_settings(id TEXT PRIMARY KEY,publication_id TEXT NOT NULL REFERENCES published_services(id) ON DELETE CASCADE,device_id TEXT NOT NULL,resource_id TEXT NOT NULL,desired_digest BLOB NOT NULL,ordinal INTEGER NOT NULL,payload TEXT NOT NULL,UNIQUE(device_id,resource_id),UNIQUE(publication_id,ordinal))"});
         for (const auto &sql : statements) {
             auto result = store.exec(sql);
             if (!result)

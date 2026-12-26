@@ -26,8 +26,8 @@ StorageControls::StorageControls(TaskManager &tasks, RuntimeSettings &settings, 
     connect(clear_, &QPushButton::clicked, this, [this] {
         if (QMessageBox::warning(
                 this, tr("Delete saved networks"),
-                tr("Delete all saved workspaces, hosts, devices, observation history, "
-                   "referenced router credentials and migration backups? This cannot be undone."),
+                tr("Delete all saved workspaces, hosts, devices, observation history and publication ownership records, "
+                   "referenced router credentials and migration backups? Remote mappings and firewall rules remain configured. Close managed services first to retain safe cleanup. This cannot be undone."),
                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes)
             run(true);
     });
