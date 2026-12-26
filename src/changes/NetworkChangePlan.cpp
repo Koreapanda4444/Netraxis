@@ -13,6 +13,7 @@ bool validDigest(const QByteArray &d) { return d.size() == 64 && QByteArray::fro
 Status ChangeTarget::validate() const {
     if (deviceId.isNull() || adapterId.isEmpty() || adapterId.size() > 128 || identity.isEmpty() ||
         identity.size() > 512 || firmware.size() > 256 || !validDigest(profileRevision) ||
+        (!pathRevision.isEmpty() && !validDigest(pathRevision)) ||
         (adapterId != "native" && (!sessionEpoch || firmware.isEmpty())))
         return Status::failure(invalid());
     return success();
@@ -23,7 +24,8 @@ QJsonObject ChangeTarget::toJson() const {
             {"identity", identity},
             {"firmware", firmware},
             {"profileRevision", QString::fromLatin1(profileRevision)},
-            {"sessionEpoch", QString::number(sessionEpoch)}};
+            {"sessionEpoch", QString::number(sessionEpoch)},
+            {"pathRevision", QString::fromLatin1(pathRevision)}};
 }
 Result<ChangeTarget> ChangeTarget::fromJson(const QJsonObject &o) {
     ChangeTarget t;
@@ -31,6 +33,7 @@ Result<ChangeTarget> ChangeTarget::fromJson(const QJsonObject &o) {
     t.adapterId = o.value("adapter").toString();
     t.identity = o.value("identity").toString();
     t.firmware = o.value("firmware").toString();
+    t.pathRevision = o.value("pathRevision").toString().toLatin1();
     t.profileRevision = o.value("profileRevision").toString().toLatin1();
     bool ok = false;
     t.sessionEpoch = o.value("sessionEpoch").toString().toULongLong(&ok);

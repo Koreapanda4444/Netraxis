@@ -89,3 +89,9 @@ The built-in ipTIME entry ships with **zero verified model/firmware providers**.
 Unsupported built-in authentication providers reject login before a password dialog, vault access or HTTP preflight. Explicit HTTP OpenWrt login requires both HTTP management and credential transmission acknowledgements and uses an unsaved password for that session. Saved password reuse requires the approved HTTPS identity. Native gateway observations and separately selected UPnP/PCP/NAT-PMP providers do not establish ipTIME vendor API support. No ipTIME management paths, login flows or HTML scraping are guessed. Model-specific support remains unavailable until verified documentation and device evidence are supplied.
 
 Router aliases appear beside profile names. Last successful synchronization timestamps are retained as profile history across restarts. Updating this history does not refresh or invalidate capability evidence; authentication and network changes still invalidate cached capabilities and session tokens remain in memory.
+
+## Topology, services and safe changes
+
+Topology shows native host/interface/gateway facts, registered routers, observed devices and Wi-Fi associations, with selectable nodes and edges, provenance, uncertainty, route analysis and saved snapshots. Public-IP observation contacts only an explicitly entered HTTPS endpoint. Inferred relationships are never promoted to confirmed multi-NAT links solely by matching addresses.
+
+Services inventories native listeners, analyzes Local/LAN candidates and prepares explicit Publish/Close previews. Supported changes pass through one-use approval, current preflight, durable mutation journals, owned-resource readback and reviewed recovery. See [Service workflows and supported boundaries](docs/ServiceWorkflows.md) before operating on a real network.

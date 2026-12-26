@@ -7,6 +7,7 @@ struct ChangeTarget {
     QString adapterId, identity, firmware;
     QByteArray profileRevision;
     quint64 sessionEpoch = 0;
+    QByteArray pathRevision;
     Status validate() const;
     QJsonObject toJson() const;
     static Result<ChangeTarget> fromJson(const QJsonObject &);

@@ -12,6 +12,7 @@ class StorageControls final : public QWidget {
     StorageControls(TaskManager &tasks, RuntimeSettings &settings, QWidget *parent = nullptr);
     void setDatabasePath(const QString &path);
     void cleanNow();
+    void setNetworkChangeActive(bool);
   signals:
     void busyChanged(bool busy);
     void dataChanged();
@@ -23,7 +24,7 @@ class StorageControls final : public QWidget {
     RuntimeSettings &settings_;
     QString path_;
     quint64 task_ = 0;
-    bool deleting_ = false;
+    bool deleting_ = false, networkChangeActive_ = false;
     QTimer timer_;
     QLabel *message_;
     QPushButton *clean_, *clear_;

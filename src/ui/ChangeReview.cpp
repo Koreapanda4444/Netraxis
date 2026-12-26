@@ -42,6 +42,10 @@ Result<ChangeApproval> reviewNetworkChange(QWidget *parent, const NetworkChangeP
     text += "\nPartial success can interrupt connectivity. Recovery may fail if a device becomes "
             "unreachable, permissions expire or another administrator changes a setting. No external ingress "
             "is proven by configuration alone.\n";
+    text += "\nPreflight:\n" + preflight.failures.join('\n');
+    for (const auto &step : preflight.steps)
+        text += "\n" + step.stepId.toString() + " · " + (step.ready ? "ready" : "blocked") + "\n" +
+                step.failures.join('\n') + "\n" + step.warnings.join('\n');
     auto risk = assessChangeRisk(plan);
     text += "\nConfiguration reversible: " +
             QString(risk.configurationReversible ? "supported owned resources" : "not fully supported") +

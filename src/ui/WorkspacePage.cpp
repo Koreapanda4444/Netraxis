@@ -144,7 +144,7 @@ WorkspacePage::WorkspacePage(QWidget *parent) : QWidget(parent) {
         auto id = record->id;
         if (confirm(this, tr("Delete workspace"),
                     tr("Delete this workspace, its owned host/router/device profiles, "
-                       "remembered networks and connection history?")) != QMessageBox::Yes)
+                       "remembered networks, publication ownership and connection history? Remote rules remain configured. Close managed services before deleting their ownership records.")) != QMessageBox::Yes)
             return;
         WorkspaceRegistry registry(*repository_);
         report(registry.remove(id));

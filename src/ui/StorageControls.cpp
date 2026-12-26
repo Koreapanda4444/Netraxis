@@ -58,8 +58,13 @@ void StorageControls::setDatabasePath(const QString &path) {
     QTimer::singleShot(0, this, &StorageControls::cleanNow);
 }
 void StorageControls::cleanNow() { run(false); }
+void StorageControls::setNetworkChangeActive(bool active) {
+    networkChangeActive_=active;
+    clean_->setEnabled(!active&&!task_&&!path_.isEmpty());
+    clear_->setEnabled(!active&&!task_&&!path_.isEmpty());
+}
 void StorageControls::run(bool clear) {
-    if (task_ || path_.isEmpty())
+    if (task_ || networkChangeActive_ || path_.isEmpty())
         return;
     const auto path = path_;
     const auto settings = settings_;

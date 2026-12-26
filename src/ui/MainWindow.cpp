@@ -6,6 +6,7 @@
 #include "DevicesPage.h"
 #include "RouterPage.h"
 #include "TopologyPage.h"
+#include "ServicesPage.h"
 #include "core/Paths.h"
 #include "platform/SystemInfo.h"
 #include <QCloseEvent>
@@ -31,8 +32,8 @@ MainWindow::MainWindow(TaskManager &tasks, SettingsStore &store, RuntimeSettings
     auto *split = new QSplitter(this);
     auto *nav = new QListWidget(split);
     nav->setObjectName("navigation");
-    nav->addItems(
-        {tr("Overview"), tr("Workspaces"), tr("Devices"), tr("Routers"), tr("Topology"), tr("Diagnostics"), tr("Settings")});
+    nav->addItems({tr("Overview"), tr("Workspaces"), tr("Devices"), tr("Routers"), tr("Topology"),
+                   tr("Services"), tr("Diagnostics"), tr("Settings")});
     nav->setMinimumWidth(140);
     workspaceSession_ = new WorkspaceSession(this);
     auto *pages = new QStackedWidget(split);
@@ -57,6 +58,12 @@ MainWindow::MainWindow(TaskManager &tasks, SettingsStore &store, RuntimeSettings
     topology_ = new TopologyPage(*lan_, *routerCoordinator_);
     connect(topology_, &TopologyPage::platformRefreshRequested, platformPage, &PlatformStatusPage::refresh);
     pages->addWidget(topology_);
+    services_ = new ServicesPage(*topology_);
+    auto *serviceScroll = new QScrollArea;
+    serviceScroll->setWidgetResizable(true);
+    serviceScroll->setFrameShape(QFrame::NoFrame);
+    serviceScroll->setWidget(services_);
+    pages->addWidget(serviceScroll);
     pages->addWidget(diagnostics());
     pages->addWidget(settingsPage());
     split->setStretchFactor(1, 1);
@@ -199,12 +206,19 @@ QWidget *MainWindow::settingsPage() {
     connect(storage_, &StorageControls::dataChanged, devices_, &DevicesPage::reload);
     connect(storage_, &StorageControls::dataChanged, workspaces_, &WorkspacePage::reload);
     connect(storage_, &StorageControls::dataDeleted, this, &MainWindow::dataDeleted);
+    connect(storage_, &StorageControls::busyChanged, services_, &QWidget::setDisabled);
+    connect(services_, &ServicesPage::busyChanged, storage_, &StorageControls::setNetworkChangeActive);
+    connect(services_, &ServicesPage::busyChanged, workspaces_, &QWidget::setDisabled);
+    connect(services_, &ServicesPage::busyChanged, routers_, &QWidget::setDisabled);
     auto *scroll = new QScrollArea;
     scroll->setWidgetResizable(true);
     scroll->setWidget(page);
     return scroll;
 }
-void MainWindow::setObservationStore(SqliteStore *store) { topology_->setStore(store); }
+void MainWindow::setObservationStore(SqliteStore *store) {
+    topology_->setStore(store);
+    services_->setStore(store);
+}
 void MainWindow::setDatabasePath(const QString &path) { storage_->setDatabasePath(path); }
 void MainWindow::setRepository(CoreRepository *repository) {
     workspaceSession_->setRepository(repository);

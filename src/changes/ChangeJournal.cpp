@@ -284,16 +284,17 @@ Result<QVector<ChangeJournalEntry>> SqliteChangeJournal::history(const QUuid &wo
     }
     return Result<QVector<ChangeJournalEntry>>::success(out);
 }
-Status SqliteChangeJournal::recoverInterrupted(const QUuid &workspace) {
+Status SqliteChangeJournal::recoverInterrupted(const QUuid &workspace, bool includeCurrent) {
     auto v = durable();
     if (!v)
         return v;
     return store_.transaction([&]() -> Status {
         QSqlQuery q(store_.database());
-        q.prepare(
-            "SELECT id FROM change_runs WHERE workspace_id=? AND owner_session<>? AND state IN(1,3,4,6)");
+        q.prepare("SELECT id FROM change_runs WHERE workspace_id=? AND (owner_session<>? OR ?=1) AND state "
+                  "IN(1,3,4,6)");
         q.addBindValue(uid(workspace));
         q.addBindValue(uid(session_));
+        q.addBindValue(includeCurrent ? 1 : 0);
         if (!q.exec())
             return Status::failure(storageError("Find interrupted changes"));
         QVector<QUuid> ids;

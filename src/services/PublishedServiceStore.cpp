@@ -181,7 +181,7 @@ Status PublishedServiceStore::append(const QUuid &id, const ManagedSettingReceip
     if (r.setting.ownerId != id || r.removed || r.setting.operation != "create" ||
         r.verification.freshness() != Freshness::Fresh)
         return Status::failure(invalid());
-    return store_.transaction([&]() -> Status {
+    return store_.savepoint([&]() -> Status {
         auto p = get(id);
         if (!p)
             return Status::failure(p.error());
