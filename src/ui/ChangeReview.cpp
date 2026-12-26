@@ -1,4 +1,5 @@
 #include "ChangeReview.h"
+#include "changes/ChangeRisk.h"
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QCheckBox>
@@ -41,6 +42,16 @@ Result<ChangeApproval> reviewNetworkChange(QWidget *parent, const NetworkChangeP
     text += "\nPartial success can interrupt connectivity. Recovery may fail if a device becomes "
             "unreachable, permissions expire or another administrator changes a setting. No external ingress "
             "is proven by configuration alone.\n";
+    auto risk = assessChangeRisk(plan);
+    text += "\nConfiguration reversible: " +
+            QString(risk.configurationReversible ? "supported owned resources" : "not fully supported") +
+            "\nAutomatic compensation: " +
+            QString(risk.automaticCompensationAllowed ? "fresh review and exact readback required"
+                                                      : "unavailable for one or more steps") +
+            "\n";
+    for (const auto &item : risk.risks)
+        text += "• " + item.explanation + "\n";
+    text += risk.manualRecovery.join('\n');
     preview->setPlainText(text);
     auto *ack = new QCheckBox(QObject::tr("I approve these exact changes and the listed recovery limits."));
     l->addWidget(ack);
