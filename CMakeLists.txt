@@ -44,7 +44,7 @@ add_library(netraxis_workspaces STATIC src/workspaces/NetworkFingerprintBuilder.
 target_link_libraries(netraxis_workspaces PUBLIC netraxis_platform netraxis_storage)
 add_library(netraxis_lan STATIC src/lan/LanAccess.cpp src/lan/LanCollector.cpp src/lan/DeviceRegistry.cpp src/lan/DeviceReachability.cpp src/lan/DhcpEvidence.cpp src/lan/WiFiOverview.cpp src/lan/LanController.cpp src/lan/LanController.h)
 target_link_libraries(netraxis_lan PUBLIC netraxis_workspaces)
-add_library(netraxis_topology STATIC src/topology/TopologyBuilder.cpp src/topology/TopologyGraph.cpp src/topology/TopologyStore.cpp)
+add_library(netraxis_topology STATIC src/topology/RouterTopology.cpp src/topology/TopologyBuilder.cpp src/topology/TopologyGraph.cpp src/topology/TopologyStore.cpp)
 target_link_libraries(netraxis_topology PUBLIC netraxis_routers netraxis_storage)
 add_library(netraxis_ui STATIC src/ui/IpTimeSupportPage.cpp src/ui/IpTimeSupportPage.h src/ui/RouterDataPage.cpp src/ui/RouterDataPage.h src/ui/PortMappingPage.cpp src/ui/PortMappingPage.h src/ui/RouterProfileDialog.cpp src/ui/RouterPage.cpp src/ui/RouterPage.h src/ui/RouterControls.cpp src/ui/RouterControls.h src/ui/DevicesPage.cpp src/ui/DevicesPage.h src/ui/MainWindow.cpp src/ui/MainWindow.h src/ui/StatusSurface.cpp src/ui/StatusSurface.h src/ui/WorkspacePage.cpp src/ui/WorkspacePage.h src/ui/StorageControls.cpp src/ui/StorageControls.h src/ui/PlatformStatusPage.cpp src/ui/PlatformStatusPage.h)
 target_link_libraries(netraxis_ui PUBLIC netraxis_core netraxis_storage netraxis_platform netraxis_workspaces netraxis_routers netraxis_lan Qt6::Widgets)

@@ -1,5 +1,6 @@
 #include "TopologyBuilder.h"
 #include <QSet>
+#include <algorithm>
 namespace netraxis {
 Status TopologyBuilder::devices(TopologyGraph &graph, const QVector<LanDeviceObservation> &devices,
                                 const QVector<AccessPointRecord> &aps) {
