@@ -56,7 +56,8 @@ Status ProbeSpec::validate() const {
                 ip.value().native() == QHostAddress(QHostAddress::Broadcast))
                 return Status::failure(invalid());
         }
-    if (!sourceAddress.isEmpty() && IpAddress::parse(sourceAddress).value().isV4() == ipv6)
+    if (kind != ProbeKind::Dns && !sourceAddress.isEmpty() &&
+        IpAddress::parse(sourceAddress).value().isV4() == ipv6)
         return Status::failure(invalid());
     return success();
 }
