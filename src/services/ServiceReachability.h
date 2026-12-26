@@ -18,4 +18,6 @@ struct ServiceReachability {
     QStringList reasons;
 };
 ServiceReachability localServiceReachability(const ListeningService &, const PlatformSnapshot &);
+ServiceReachability lanServiceReachability(const ListeningService &, const PlatformSnapshot &,
+                                           const std::optional<IpAddress> &peer = {});
 } // namespace netraxis
