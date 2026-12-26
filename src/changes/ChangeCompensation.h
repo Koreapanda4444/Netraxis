@@ -3,6 +3,7 @@
 namespace netraxis {
 struct CompensationAction {
     QUuid originalStepId;
+    ChangeTarget currentTarget;
     std::optional<PreparedChangeStep> reverse;
     bool alreadyRestored = false;
     QStringList limitations;

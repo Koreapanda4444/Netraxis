@@ -67,6 +67,7 @@ Result<RecoveryPreparation> prepareRecovery(const ChangeJournalEntry &entry,
             invalid("Reconnect the original workspace and network before recovery."));
     RecoveryPreparation out;
     out.original = entry;
+    out.context = current.value();
     auto steps = entry.plan.steps();
     if (steps.size() != entry.execution.steps.size())
         return Result<RecoveryPreparation>::failure(

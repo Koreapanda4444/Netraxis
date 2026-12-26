@@ -3,6 +3,7 @@
 namespace netraxis {
 struct RecoveryPreparation {
     ChangeJournalEntry original;
+    WorkspaceContext context;
     QVector<CompensationAction> actions;
     std::optional<NetworkChangePlan> plan;
     QStringList blockers;

@@ -31,6 +31,7 @@ Result<CompensationAction> proposeCompensation(const PreparedChangeStep &origina
                 unsafe("Recovery readback has stale or mismatched provenance."));
     CompensationAction action;
     action.originalStepId = original.setting.id;
+    action.currentTarget = live.target;
     if (live.actual == original.before) {
         action.alreadyRestored = true;
         action.limitations << "Fresh readback already matches the original state; no mutation is required.";
