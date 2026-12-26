@@ -222,8 +222,14 @@ ProbeResult verifyDns(const ProbeSpec &s, const TaskContext &t) {
                     valid ? question.error() : valid.error());
         return result;
     }
-    if (s.resolverAddress.isEmpty())
+    if (s.resolverAddress.isEmpty()) {
+        if (IpAddress::parse(s.target)) {
+            finishProbe(result, ProbeOutcome::Inconclusive,
+                        "A numeric literal does not test system DNS. Enter a hostname.");
+            return result;
+        }
         return systemDns(s, t);
+    }
     auto server = IpAddress::parse(s.resolverAddress);
     auto source = s.sourceAddress.isEmpty()
                       ? std::optional<IpAddress>{}

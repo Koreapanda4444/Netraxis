@@ -120,6 +120,10 @@ AssertionEvaluation evaluateAssertion(const NetworkAssertion &a, const Diagnosti
     if (!a.validate() || !run.validate() || a.workspaceId != run.context.workspaceId)
         return finish(AssertionState::Indeterminate,
                       "Assertion or measurement is invalid or belongs to another workspace.");
+    if ((run.metadata.value("recognizedNetworkChanged") == true ||
+         run.metadata.value("contextRevoked") == true))
+        return finish(AssertionState::Indeterminate,
+                      "Recognized network changed; this snapshot cannot satisfy a workspace assertion.");
     if (!a.enabled)
         return finish(AssertionState::Disabled, "This user-defined assertion is disabled.");
     auto age = run.completedAt.msecsTo(now);

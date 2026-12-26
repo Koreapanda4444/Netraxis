@@ -9,6 +9,19 @@ RoutePath selectRoutePath(const PlatformSnapshot &s, const IpAddress &destinatio
         path.limitations << "Native routes or interfaces unavailable.";
         return path;
     }
+    if (s.capabilities.platform.kind == BackendKind::Linux && table.isEmpty()) {
+        bool local = destination.native().isLoopback();
+        for (const auto &i : *s.interfaces.observations)
+            if (i.evidence.freshness() == Freshness::Fresh)
+                for (const auto &a : i.value.addresses)
+                    if (a.address && *a.address == destination)
+                        local = true;
+        if (local) {
+            path.limitations << "This native inventory covers unicast routes, not Linux local-delivery route "
+                                "types; a kernel path lookup is unverified.";
+            return path;
+        }
+    }
     QString policyTable = table;
     bool canonicalPolicy = true, hasPolicy = false;
     if (s.routingRules.observations)

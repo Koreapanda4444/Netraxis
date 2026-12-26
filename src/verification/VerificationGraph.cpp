@@ -146,6 +146,9 @@ Result<DiagnosticRun> executeVerificationGraph(
             run.results << result;
         }
     run.completedAt = QDateTime::currentDateTimeUtc();
+    for (const auto &r : run.results)
+        if (r.completedAt > run.completedAt)
+            run.completedAt = r.completedAt;
     valid = run.validate();
     return valid ? Result<DiagnosticRun>::success(run) : Result<DiagnosticRun>::failure(valid.error());
 }

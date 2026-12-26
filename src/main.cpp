@@ -9,6 +9,7 @@
 #include "storage/CoreRepository.h"
 #include "storage/Schema.h"
 #include "ui/MainWindow.h"
+#include "verification/VerificationCheck.h"
 #include "workspaces/NetworkFingerprintBuilder.h"
 #include <QApplication>
 #include <QCommandLineParser>
@@ -29,7 +30,14 @@ int main(int argc, char **argv) {
                       "Report read-only native network inventories, capability limits and errors as JSON."});
     parser.addOption({"credential-check",
                       "Verify one synthetic native credential round trip without reading user credentials."});
+    parser.addOption({"verification-check", "Verify diagnostic parsing, statistics and loopback-only TCP/UDP "
+                                            "behavior without external traffic or configuration changes."});
     parser.process(app);
+    if (parser.isSet("verification-check")) {
+        const auto report = netraxis::verificationSelfCheck();
+        QTextStream(stdout) << QJsonDocument(report).toJson(QJsonDocument::Compact) << Qt::endl;
+        return report.value("status") == "observed" ? 0 : report.value("status") == "unavailable" ? 2 : 1;
+    }
     if (parser.isSet("credential-check")) {
         netraxis::TaskContext context(std::make_shared<std::atomic_bool>(false), QDeadlineTimer(15000));
         auto result = netraxis::credentialStoreSelfCheck(context);

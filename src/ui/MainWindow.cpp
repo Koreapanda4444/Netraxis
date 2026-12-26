@@ -7,6 +7,8 @@
 #include "RouterPage.h"
 #include "TopologyPage.h"
 #include "ServicesPage.h"
+#include "VerificationPage.h"
+#include <QTabWidget>
 #include "core/Paths.h"
 #include "platform/SystemInfo.h"
 #include <QCloseEvent>
@@ -64,7 +66,12 @@ MainWindow::MainWindow(TaskManager &tasks, SettingsStore &store, RuntimeSettings
     serviceScroll->setFrameShape(QFrame::NoFrame);
     serviceScroll->setWidget(services_);
     pages->addWidget(serviceScroll);
-    pages->addWidget(diagnostics());
+    auto *diagnosticPage = diagnostics();
+    pages->addWidget(diagnosticPage);
+    connect(services_, &ServicesPage::verifyRequested, this, [this, pages, nav, diagnosticPage](QUuid id) {
+        verification_->selectService(id);
+        nav->setCurrentRow(pages->indexOf(diagnosticPage));
+    });
     pages->addWidget(settingsPage());
     split->setStretchFactor(1, 1);
     split->setSizes({180, 880});
@@ -149,7 +156,20 @@ QWidget *MainWindow::diagnostics() {
         if (diagnosticTask_)
             tasks_.cancel(diagnosticTask_);
     });
-    return page;
+    auto *tabs = new QTabWidget;
+    verification_ = new VerificationPage(tasks_, *lan_);
+    auto *platform = findChild<PlatformStatusPage *>();
+    connect(platform, &PlatformStatusPage::snapshotAvailable, verification_, &VerificationPage::observe);
+    connect(platform, &PlatformStatusPage::observationsInvalidated, verification_,
+            [this](const QString &) { verification_->invalidate(); });
+    connect(verification_, &VerificationPage::refreshRequested, platform, &PlatformStatusPage::refresh);
+    auto *scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setWidget(verification_);
+    scroll->setFrameShape(QFrame::NoFrame);
+    tabs->addTab(scroll, tr("Network and assertions"));
+    tabs->addTab(page, tr("Application storage"));
+    return tabs;
 }
 QWidget *MainWindow::settingsPage() {
     auto *page = new QWidget;
@@ -207,6 +227,14 @@ QWidget *MainWindow::settingsPage() {
     connect(storage_, &StorageControls::dataChanged, workspaces_, &WorkspacePage::reload);
     connect(storage_, &StorageControls::dataDeleted, this, &MainWindow::dataDeleted);
     connect(storage_, &StorageControls::busyChanged, services_, &QWidget::setDisabled);
+    connect(storage_, &StorageControls::busyChanged, verification_, &QWidget::setDisabled);
+    connect(storage_, &StorageControls::busyChanged, verification_, [this](bool busy) {
+        if (busy)
+            verification_->invalidate();
+        else
+            verification_->reload();
+    });
+    connect(storage_, &StorageControls::dataDeleted, verification_, &VerificationPage::clearSavedData);
     connect(services_, &ServicesPage::busyChanged, storage_, &StorageControls::setNetworkChangeActive);
     connect(services_, &ServicesPage::busyChanged, workspaces_, &QWidget::setDisabled);
     connect(services_, &ServicesPage::busyChanged, routers_, &QWidget::setDisabled);
@@ -218,6 +246,7 @@ QWidget *MainWindow::settingsPage() {
 void MainWindow::setObservationStore(SqliteStore *store) {
     topology_->setStore(store);
     services_->setStore(store);
+    verification_->setStore(store);
 }
 void MainWindow::setDatabasePath(const QString &path) { storage_->setDatabasePath(path); }
 void MainWindow::setRepository(CoreRepository *repository) {

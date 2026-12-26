@@ -5,7 +5,7 @@
 #include "domain/PlatformObservations.h"
 #include <variant>
 namespace netraxis {
-enum class BackendKind { Windows, Linux, MacOS };
+enum class BackendKind { Windows, Linux, MacOS, Unknown };
 enum class PlatformFeature {
     Interfaces,
     Addresses,
@@ -28,7 +28,7 @@ enum class PlatformFeature {
     Vpn
 };
 struct PlatformDescriptor {
-    BackendKind kind;
+    BackendKind kind = BackendKind::Unknown;
     QString name, implementation, hostIdentity;
 };
 struct AddressConfiguration {

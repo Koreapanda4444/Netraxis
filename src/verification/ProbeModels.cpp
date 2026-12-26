@@ -99,6 +99,11 @@ void finishProbe(ProbeResult &r, ProbeOutcome outcome, const QString &detail,
                  const std::optional<Error> &error) {
     r.outcome = outcome;
     r.completedAt = QDateTime::currentDateTimeUtc();
+    if (r.completedAt < r.startedAt) {
+        r.metrics.insert("wallClockRollbackMs", double(r.completedAt.msecsTo(r.startedAt)));
+        r.details << "Wall clock moved backwards; elapsed time uses an uncalibrated monotonic timer.";
+        r.completedAt = r.startedAt;
+    }
     r.evidence.observedAt = r.completedAt;
     if (!detail.isEmpty())
         r.details << detail;
@@ -210,17 +215,24 @@ Result<ProbeResult> ProbeResult::fromJson(const QJsonObject &o) {
     return v ? Result<ProbeResult>::success(r) : Result<ProbeResult>::failure(v.error());
 }
 Status DiagnosticRun::validate() const {
-    if (id.isNull() || context.workspaceId.isNull() || context.environmentSignature.size() != 64 ||
+    if (id.isNull() || context.workspaceId.isNull() ||
+        !QRegularExpression("^[0-9a-f]{64}$")
+             .match(QString::fromLatin1(context.environmentSignature))
+             .hasMatch() ||
         !context.generation || !startedAt.isValid() || !completedAt.isValid() || completedAt < startedAt ||
         results.isEmpty() || results.size() > 64 || assertionResults.size() > 64 ||
-        QJsonDocument(assertionResults).toJson(QJsonDocument::Compact).size() > 131072)
+        QJsonDocument(assertionResults).toJson(QJsonDocument::Compact).size() > 131072 ||
+        QJsonDocument(metadata).toJson(QJsonDocument::Compact).size() > 16384)
         return Status::failure(invalid());
     QSet<QUuid> ids;
     for (const auto &r : results)
-        if (!r.validate() || r.evidence.subjectId != context.workspaceId || ids.contains(r.id))
+        if (!r.validate() || r.evidence.subjectId != context.workspaceId || ids.contains(r.id) ||
+            r.startedAt < startedAt || r.completedAt > completedAt)
             return Status::failure(invalid());
         else
             ids << r.id;
+    if (QJsonDocument(toJson()).toJson(QJsonDocument::Compact).size() > 2 * 1024 * 1024)
+        return Status::failure(invalid());
     return success();
 }
 QJsonObject DiagnosticRun::toJson() const {
@@ -232,10 +244,12 @@ QJsonObject DiagnosticRun::toJson() const {
             {"workspace", context.workspaceId.toString()},
             {"environment", QString::fromLatin1(context.environmentSignature)},
             {"generation", QString::number(context.generation)},
+            {"manual", context.manual},
             {"started", startedAt.toUTC().toString(Qt::ISODateWithMs)},
             {"completed", completedAt.toUTC().toString(Qt::ISODateWithMs)},
             {"results", resultsJson},
-            {"assertions", assertionResults}};
+            {"assertions", assertionResults},
+            {"metadata", metadata}};
 }
 Result<DiagnosticRun> DiagnosticRun::fromJson(const QJsonObject &o) {
     DiagnosticRun run;
@@ -243,7 +257,13 @@ Result<DiagnosticRun> DiagnosticRun::fromJson(const QJsonObject &o) {
     if (o.contains("assertions") && !o.value("assertions").isArray())
         return Result<DiagnosticRun>::failure(invalid());
     run.assertionResults = o.value("assertions").toArray();
+    if (o.contains("metadata") && !o.value("metadata").isObject())
+        return Result<DiagnosticRun>::failure(invalid());
+    run.metadata = o.value("metadata").toObject();
     run.context.workspaceId = QUuid(o.value("workspace").toString());
+    if (o.contains("manual") && !o.value("manual").isBool())
+        return Result<DiagnosticRun>::failure(invalid());
+    run.context.manual = o.value("manual").toBool();
     run.context.environmentSignature = o.value("environment").toString().toLatin1();
     bool ok = false;
     run.context.generation = o.value("generation").toString().toULongLong(&ok);

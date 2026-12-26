@@ -56,6 +56,7 @@ struct DiagnosticRun {
     QDateTime startedAt, completedAt;
     QVector<ProbeResult> results;
     QJsonArray assertionResults;
+    QJsonObject metadata;
     Status validate() const;
     QJsonObject toJson() const;
     static Result<DiagnosticRun> fromJson(const QJsonObject &);

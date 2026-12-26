@@ -71,6 +71,12 @@ ServicesPage::ServicesPage(TopologyPage &topology, QWidget *parent) : QWidget(pa
     stop_ = new QPushButton(tr("Stop and preserve journal"));
     actions->addWidget(publish_);
     actions->addWidget(refreshButton);
+    auto *verify = new QPushButton(tr("Verify selected service paths"));
+    actions->addWidget(verify);
+    connect(verify, &QPushButton::clicked, this, [this] {
+        if (const auto *service = selectedService())
+            emit verifyRequested(service->id);
+    });
     actions->addWidget(stop_);
     l->addLayout(actions);
     auto *owned = new QHBoxLayout;

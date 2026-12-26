@@ -15,6 +15,7 @@ class RouterCoordinator;
 class RouterPage;
 class TopologyPage;
 class ServicesPage;
+class VerificationPage;
 class SqliteStore;
 class MainWindow final : public QMainWindow {
     Q_OBJECT
@@ -47,6 +48,7 @@ class MainWindow final : public QMainWindow {
     RouterPage *routers_ = nullptr;
     TopologyPage *topology_ = nullptr;
     ServicesPage *services_ = nullptr;
+    VerificationPage *verification_ = nullptr;
     QLabel *diagnosticResult_ = nullptr;
     quint64 diagnosticTask_ = 0;
 };

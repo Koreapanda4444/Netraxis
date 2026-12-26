@@ -1,0 +1,22 @@
+# Diagnostics and user assertions
+
+Diagnostics runs one explicit target with bounded timeouts, packet counts and source selection. It can run an unsaved local snapshot without a recognized workspace, including when the link or default route is missing. Choose a saved workspace to retain observations and assertions. A manual diagnostic snapshot never authorizes network configuration changes. Changes to a recognized network cancel active probes; passive observations can still explain what changed.
+
+The result table, dependency view, findings and evidence all refer to the recorded time. A failed prerequisite skips dependent checks. Unknown route policy can remain inconclusive while an explicitly requested transport check uses the OS route. ICMP filtering or missing ICMP privileges does not automatically block an independent TCP check. Native Linux selectors that the path model cannot interpret stay unresolved; omitted local-delivery route types are not guessed.
+
+## Probe boundaries
+
+- Link/address/route checks use fresh native observations. These are configuration facts, not a remote response.
+- Gateway and RTT checks use the existing source-bound native ICMP provider. Native interface selection and OS permission requirements remain explicit. Echo timeouts are inconclusive. Statistics include requested/attempted/replied sample counts, the ICMP non-response fraction, min/mean/median/max RTT and mean absolute differences between consecutive successful RTT values. Sample gaps are not time-normalized; clock precision and scheduling error are uncalibrated. This does not measure arbitrary application loss or establish congestion.
+- TCP distinguishes a completed handshake, refused connection, socket/permission errors and bounded timeout. It sends no application payload. A handshake does not test TLS, authentication or application readiness. Source address binding does not prove a particular physical-interface path.
+- UDP submits one datagram of at most 64 bytes and accepts a response only from the exact target tuple. No reply is inconclusive. The optional request payload is excluded from saved history; its length is recorded. A datagram is not an authenticated application response.
+- System DNS uses the OS/Qt resolver, which may use hosts files, search rules and multiple query families. The output family is explicit; cache hits and the actual responding server are unknown. Direct DNS sends one A/AAAA UDP question to an explicit numeric server on port 53, bypassing the local resolver. It validates response ID/question/type and bounds compressed names and answer chains. Upstream cache provenance and DNSSEC authenticity are unverified. Truncated/oversized responses are inconclusive; this check does not perform TCP fallback.
+- Service paths separate local transport from LAN and external evidence. Local listeners can be tested directly. Same-host LAN/public-IP hairpin connections never establish access from a separate client. This build has no independent external observer connection, so external ingress stays unsupported/unverified rather than being marked passed.
+
+Assertions are explicitly user-defined expectations. Save a target, criterion, threshold, minimum sample count, address family and maximum age in a workspace, then run the selected assertion. Permission, unsupported capabilities, missing/old/skewed data, cancelled contexts and insufficient samples remain distinct from pass/fail. UDP silence is indeterminate. Historical runs retain the definition and evaluation snapshot used at that time, even after the current definition changes or is deleted.
+
+History uses the workspace observation store and its retention/deletion controls. Anonymous sessions are not persisted. No scan ranges, automatic background probes, external observer service, privilege escalation or configuration writes are added by Diagnostics.
+
+## Local self-check
+
+`netraxis --verification-check` validates DNS parsing, synthetic RTT statistics and loopback-only TCP/UDP behavior. JSON reports separate unavailable socket capabilities from failures. It makes no external requests, uses no real router and changes no network configuration. CI runs it alongside native read-only inventory, synthetic credential checks and GUI launch on Windows, Linux and macOS. Physical-router writes, disconnection recovery, separate LAN clients and independent external ingress still require their own real-world validation.

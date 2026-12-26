@@ -20,6 +20,7 @@ class ServicesPage final : public QWidget {
     void refresh();
   signals:
     void busyChanged(bool);
+    void verifyRequested(QUuid serviceId);
 
   private:
     void invalidate();

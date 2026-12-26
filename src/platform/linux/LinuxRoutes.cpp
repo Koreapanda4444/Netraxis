@@ -3,6 +3,7 @@
 #include "platform/base/NativeSupport.h"
 #include <linux/fib_rules.h>
 #include <sys/socket.h>
+#include <array>
 namespace netraxis {
 Result<QVector<Observation<Route>>> LinuxPlatform::routes(const TaskContext &context) {
     auto nics = interfaces(context);
@@ -119,8 +120,9 @@ Result<QVector<Observation<RoutingRule>>> LinuxPlatform::routingRules(const Task
         value.table =
             nativeValue<quint32>(netlinkAttributeValue(attrs.value(), FRA_TABLE)).value_or(info->table);
         value.action = QString::number(info->action);
-        for (auto pair :
-             {qMakePair(quint16(FRA_SRC), &value.source), qMakePair(quint16(FRA_DST), &value.destination)}) {
+        const std::array<QPair<quint16, QString *>, 2> fields{
+            {{quint16(FRA_SRC), &value.source}, {quint16(FRA_DST), &value.destination}}};
+        for (const auto &pair : fields) {
             auto raw = netlinkAttributeValue(attrs.value(), pair.first);
             if (raw.isEmpty())
                 raw = QByteArray(info->family == AF_INET ? 4 : 16, '\0');
@@ -141,6 +143,21 @@ Result<QVector<Observation<RoutingRule>>> LinuxPlatform::routingRules(const Task
             auto v = nativeValue<quint32>(netlinkAttributeValue(attrs.value(), pair.first));
             if (v)
                 value.selectors.insert(pair.second, double(*v));
+        }
+        if (info->flags)
+            value.selectors.insert("native_flags", double(info->flags));
+        if (info->tos)
+            value.selectors.insert("type_of_service", int(info->tos));
+        for (const auto &attribute : attrs.value()) {
+            const auto type = attribute.type;
+            if (type == FRA_SRC || type == FRA_DST || type == FRA_PRIORITY || type == FRA_TABLE ||
+                type == FRA_IIFNAME || type == FRA_OIFNAME || type == FRA_FWMARK || type == FRA_FWMASK ||
+                type == FRA_PROTOCOL || type == FRA_PAD)
+                continue;
+            if ((type == FRA_SUPPRESS_PREFIXLEN || type == FRA_SUPPRESS_IFGROUP) &&
+                nativeValue<quint32>(attribute.value).value_or(0) == 0xffffffffu)
+                continue;
+            value.selectors.insert("unparsed_selector_" + QString::number(type), true);
         }
         result.push_back(nativeObservation(value, descriptor(),
                                            "routing-rule/" + QString::number(result.size()),

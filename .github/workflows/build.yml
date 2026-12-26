@@ -58,6 +58,11 @@ jobs:
               if sys.platform == 'win32' and credential['status'] != 'observed':
                   raise SystemExit(f'Windows DPAPI check failed: {credential}')
               print(json.dumps(credential))
+              diagnostic = subprocess.run([str(binary.resolve()), '--verification-check'], env=environment, capture_output=True, text=True, timeout=20)
+              verification = json.loads(diagnostic.stdout)
+              if diagnostic.returncode not in (0, 2) or verification['status'] not in ('observed', 'unavailable') or not verification['syntheticOnly'] or not verification['loopbackOnly'] or verification['externalNetworkRequests'] or verification['configurationWrites']:
+                  raise SystemExit(f'Diagnostic self-check failed: {verification} {diagnostic.stderr}')
+              print(json.dumps(verification))
               process = subprocess.Popen([str(binary.resolve())], env=environment)
               try:
                   code = process.wait(timeout=3)

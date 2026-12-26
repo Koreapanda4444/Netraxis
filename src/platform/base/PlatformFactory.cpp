@@ -46,6 +46,9 @@ Result<std::shared_ptr<INetworkPlatform>> createNetworkPlatform(BackendKind requ
     case BackendKind::MacOS:
         name = "macOS";
         break;
+    case BackendKind::Unknown:
+        return Result<std::shared_ptr<INetworkPlatform>>::failure(
+            {ErrorCode::Unsupported, "An unknown operating-system backend cannot run.", false, "platform"});
     }
     auto host = QString::fromLatin1(QCryptographicHash::hash(identity, QCryptographicHash::Sha256).toHex());
 #ifdef Q_OS_WIN
