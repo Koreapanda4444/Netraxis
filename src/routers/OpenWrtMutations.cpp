@@ -171,7 +171,12 @@ Result<OpenWrtChangePlan> OpenWrtAdapter::preview(const RouterCall &call, const 
     plan.configDigest = openWrtConfigDigest(raw);
     const bool owned = resource == "reservation" || resource == "port-forward" || resource == "firewall-rule";
     if (owned && plan.action == "create") {
-        plan.section = "netraxis_" + QUuid::createUuid().toString(QUuid::WithoutBraces).remove('-');
+        if (plan.section.isEmpty())
+            plan.section = "netraxis_" + QUuid::createUuid().toString(QUuid::WithoutBraces).remove('-');
+        static const QRegularExpression ownedName("^netraxis_[a-f0-9]{32}$");
+        if (!ownedName.match(plan.section).hasMatch())
+            return Result<OpenWrtChangePlan>::failure(
+                denied("A new owned section must use a reserved Netraxis UUID name."));
         if (raw.contains(plan.section))
             return Result<OpenWrtChangePlan>::failure(conflict("The new section ID already exists."));
     } else {
