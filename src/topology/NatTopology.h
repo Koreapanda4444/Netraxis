@@ -19,4 +19,16 @@ struct DoubleNatFinding {
     QVector<Evidence> evidence;
 };
 QVector<DoubleNatFinding> detectDoubleNat(const TopologyGraph &, const QVector<RouterTopologyFacts> &);
+struct RouterChain {
+    QVector<RouterTopologyFacts> hops;
+    bool relationshipsConfirmed = false, terminalPublicCandidate = false;
+    int configuredNatCount = 0;
+    QStringList uncertainties;
+    bool publishablePath() const {
+        return !hops.isEmpty() && relationshipsConfirmed && terminalPublicCandidate &&
+               uncertainties.isEmpty();
+    }
+};
+RouterChain traceRouterChain(const TopologyGraph &, const QVector<RouterTopologyFacts> &,
+                             const QUuid &firstRouter);
 } // namespace netraxis

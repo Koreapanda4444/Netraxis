@@ -1,5 +1,83 @@
 #include "NatTopology.h"
+#include <QSet>
 namespace netraxis {
+RouterChain traceRouterChain(const TopologyGraph &g, const QVector<RouterTopologyFacts> &facts,
+                             const QUuid &first) {
+    RouterChain chain;
+    if (!g.validate() || first.isNull() || facts.size() > 128) {
+        chain.uncertainties << "No valid graph or first router.";
+        return chain;
+    }
+    QSet<QUuid> visited;
+    QSet<QString> identities;
+    QUuid current = first;
+    bool confirmed = true;
+    while (!current.isNull()) {
+        if (visited.contains(current)) {
+            chain.uncertainties << "Router cycle detected.";
+            break;
+        }
+        visited << current;
+        const RouterTopologyFacts *fact = nullptr;
+        for (const auto &f : facts)
+            if (f.routerId == current) {
+                if (fact) {
+                    chain.uncertainties << "Duplicate router facts.";
+                    return chain;
+                }
+                fact = &f;
+            }
+        if (!fact || !fact->validate()) {
+            chain.uncertainties << "Missing or stale managed router report.";
+            break;
+        }
+        if (fact->stableIdentity.isEmpty() || identities.contains(fact->stableIdentity)) {
+            chain.uncertainties << "Router identity is missing or duplicated.";
+            break;
+        }
+        identities << fact->stableIdentity;
+        if (fact->uplinks.size() != 1) {
+            chain.uncertainties << "Multiple or missing WAN interfaces require explicit path selection.";
+            break;
+        }
+        chain.hops << *fact;
+        const auto &w = fact->uplinks[0];
+        if (w.masquerade == true)
+            ++chain.configuredNatCount;
+        else if (!w.masquerade.has_value())
+            chain.uncertainties << "NAT configuration is unknown on " + w.interfaceName;
+        auto node = topologyId(g.workspaceId, "router/" + current.toString());
+        QVector<TopologyEdge> next;
+        for (const auto &e : g.edges)
+            if (e.from == node && e.kind == TopologyEdgeKind::Uplink)
+                next << e;
+        if (next.size() > 1) {
+            chain.uncertainties << "Ambiguous upstream router relationships.";
+            break;
+        }
+        if (next.isEmpty()) {
+            auto ip = IpAddress::parse(w.address.address);
+            chain.terminalPublicCandidate =
+                ip && classifyAddress(ip.value()) == AddressClass::PublicCandidate;
+            if (!chain.terminalPublicCandidate)
+                chain.uncertainties
+                    << "Upstream network is non-public or unknown; unmanaged translation may exist.";
+            break;
+        }
+        if (!next[0].confirmed()) {
+            confirmed = false;
+            chain.uncertainties << "An upstream relationship remains inferred.";
+        }
+        auto parent = g.node(next[0].to);
+        if (!parent || parent->kind != TopologyNodeKind::Router) {
+            chain.uncertainties << "Upstream endpoint is not a managed router.";
+            break;
+        }
+        current = parent->subjectId;
+    }
+    chain.relationshipsConfirmed = confirmed && chain.uncertainties.isEmpty();
+    return chain;
+}
 QVector<DoubleNatFinding> detectDoubleNat(const TopologyGraph &g, const QVector<RouterTopologyFacts> &facts) {
     QVector<DoubleNatFinding> out;
     if (!g.validate())
