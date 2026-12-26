@@ -98,14 +98,17 @@ Result<RouterMappingContext> openWrtMappingContext(const RouterTopologyFacts &fa
                                  "conflict detection is incomplete.";
     return Result<RouterMappingContext>::success(c);
 }
-Result<PlannedSetting> planSingleRouterMapping(const ServicePublishIntent &i, const ListeningService &s,
-                                               const RouterMappingContext &c) {
-    auto valid = i.validateFor(s);
+static Result<PlannedSetting> mappingHop(const ServicePublishIntent &i, const QString &target,
+                                         quint16 internalPort, const RouterMappingContext &c) {
+    auto valid = i.validate();
     if (!valid)
         return Result<PlannedSetting>::failure(valid.error());
-    auto ip = IpAddress::parse(i.targetAddress).value();
-    if (i.scope != ServicePathScope::Internet || !ip.isV4() || c.router.routerId != i.firstRouterId ||
-        !c.router.validate() || c.router.uplinks.size() != 1 || c.router.uplinks[0].masquerade != true ||
+    auto parsed = IpAddress::parse(target);
+    if (!parsed || !internalPort)
+        return Result<PlannedSetting>::failure(invalid("Invalid next-hop mapping target."));
+    auto ip = parsed.value();
+    if (i.scope != ServicePathScope::Internet || !ip.isV4() || !c.router.validate() ||
+        c.router.uplinks.size() != 1 || c.router.uplinks[0].masquerade != true ||
         !routerWriteAvailable(c.capabilities, RouterCapabilityKind::PortMappings, c.router.routerId))
         return Result<PlannedSetting>::failure(
             invalid("This router has no current supported IPv4 port-mapping write contract."));
@@ -122,7 +125,7 @@ Result<PlannedSetting> planSingleRouterMapping(const ServicePublishIntent &i, co
     bool onLan = false;
     for (const auto &a : c.router.lan) {
         auto subnet = IpSubnet::parse(a.address + "/" + QString::number(a.prefix));
-        if (subnet && subnet.value().contains(ip) && a.address != i.targetAddress)
+        if (subnet && subnet.value().contains(ip) && a.address != target)
             onLan = true;
     }
     if (!onLan || c.sourceZone.isEmpty() || c.destinationZone.isEmpty() || c.sourceZone == c.destinationZone)
@@ -132,19 +135,15 @@ Result<PlannedSetting> planSingleRouterMapping(const ServicePublishIntent &i, co
         if (e.enabled && e.spec.transport == i.transport && e.spec.externalPort == i.externalPort)
             return Result<PlannedSetting>::failure(invalid(
                 "The requested external port already has a configured mapping; it will not be overwritten."));
-    quint16 internalPort = 0;
-    for (const auto &e : s.listeners)
-        if (e.id == i.endpointId)
-            internalPort = e.port;
     PlannedSetting step;
     step.id = QUuid::createUuid();
     step.ownerId = i.id;
     step.deviceId = c.router.routerId;
     step.kind = SettingKind::PortMapping;
     step.description = "Forward " + QString(i.transport == Transport::Tcp ? "TCP " : "UDP ") +
-                       QString::number(i.externalPort) + " to " + i.targetAddress + ":" +
+                       QString::number(i.externalPort) + " to " + target + ":" +
                        QString::number(internalPort);
-    step.desired = {{"targetAddress", i.targetAddress},
+    step.desired = {{"targetAddress", target},
                     {"internalPort", internalPort},
                     {"externalPort", i.externalPort},
                     {"transport", int(i.transport)},
@@ -154,5 +153,49 @@ Result<PlannedSetting> planSingleRouterMapping(const ServicePublishIntent &i, co
     step.risks = {"This is a persistent router mapping and needs explicit approval; router configuration "
                   "readback does not prove Internet ingress."};
     return Result<PlannedSetting>::success(step);
+}
+Result<PlannedSetting> planSingleRouterMapping(const ServicePublishIntent &i, const ListeningService &s,
+                                               const RouterMappingContext &c) {
+    auto v = i.validateFor(s);
+    if (!v)
+        return Result<PlannedSetting>::failure(v.error());
+    if (c.router.routerId != i.firstRouterId)
+        return Result<PlannedSetting>::failure(invalid("Select the first router on the service path."));
+    quint16 port = 0;
+    for (const auto &e : s.listeners)
+        if (e.id == i.endpointId)
+            port = e.port;
+    return mappingHop(i, i.targetAddress, port, c);
+}
+Result<QVector<PlannedSetting>> planMultiRouterMappings(const ServicePublishIntent &i,
+                                                        const ListeningService &s, const RouterChain &chain,
+                                                        const QMap<QUuid, RouterMappingContext> &contexts) {
+    auto valid = i.validateFor(s);
+    if (!valid)
+        return Result<QVector<PlannedSetting>>::failure(valid.error());
+    if (!chain.publishablePath() || chain.hops.first().routerId != i.firstRouterId || chain.hops.size() > 128)
+        return Result<QVector<PlannedSetting>>::failure(
+            invalid("Every upstream relationship must be confirmed before planning a mapping chain."));
+    QVector<PlannedSetting> steps;
+    QString target = i.targetAddress;
+    quint16 port = 0;
+    for (const auto &e : s.listeners)
+        if (e.id == i.endpointId)
+            port = e.port;
+    for (const auto &hop : chain.hops) {
+        auto found = contexts.constFind(hop.routerId);
+        if (found == contexts.cend() || found->router.stableIdentity != hop.stableIdentity ||
+            found->router.uplinks.size() != 1 ||
+            found->router.uplinks[0].address.address != hop.uplinks[0].address.address)
+            return Result<QVector<PlannedSetting>>::failure(
+                invalid("A managed hop is missing a matching fresh mapping context."));
+        auto step = mappingHop(i, target, port, found.value());
+        if (!step)
+            return Result<QVector<PlannedSetting>>::failure(step.error());
+        steps << step.value();
+        target = hop.uplinks[0].address.address;
+        port = i.externalPort;
+    }
+    return Result<QVector<PlannedSetting>>::success(steps);
 }
 } // namespace netraxis

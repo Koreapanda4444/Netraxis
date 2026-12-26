@@ -14,4 +14,7 @@ Result<RouterMappingContext> openWrtMappingContext(const RouterTopologyFacts &, 
                                                    const QString &internalAddress);
 Result<PlannedSetting> planSingleRouterMapping(const ServicePublishIntent &, const ListeningService &,
                                                const RouterMappingContext &);
+Result<QVector<PlannedSetting>> planMultiRouterMappings(const ServicePublishIntent &,
+                                                        const ListeningService &, const RouterChain &,
+                                                        const QMap<QUuid, RouterMappingContext> &);
 } // namespace netraxis
