@@ -1,5 +1,44 @@
 #include "NatTopology.h"
 namespace netraxis {
+QVector<DoubleNatFinding> detectDoubleNat(const TopologyGraph &g, const QVector<RouterTopologyFacts> &facts) {
+    QVector<DoubleNatFinding> out;
+    if (!g.validate())
+        return out;
+    for (const auto &e : g.edges)
+        if (e.kind == TopologyEdgeKind::Uplink) {
+            const auto *a = g.node(e.from);
+            const auto *b = g.node(e.to);
+            if (!a || !b || a->kind != TopologyNodeKind::Router || b->kind != TopologyNodeKind::Router)
+                continue;
+            const RouterTopologyFacts *inner = nullptr, *outer = nullptr;
+            for (const auto &f : facts)
+                if (f.validate()) {
+                    if (f.routerId == a->subjectId)
+                        inner = &f;
+                    if (f.routerId == b->subjectId)
+                        outer = &f;
+                }
+            if (!inner || !outer || inner->uplinks.size() != 1 || outer->uplinks.size() != 1 ||
+                inner->uplinks[0].masquerade != true || outer->uplinks[0].masquerade != true)
+                continue;
+            DoubleNatFinding finding;
+            finding.innerRouter = inner->routerId;
+            finding.outerRouter = outer->routerId;
+            finding.validated = e.confirmed() && a->fresh() && b->fresh() &&
+                                !inner->stableIdentity.isEmpty() && !outer->stableIdentity.isEmpty() &&
+                                inner->stableIdentity != outer->stableIdentity;
+            finding.explanation =
+                finding.validated
+                    ? "Two distinct managed routers report configured masquerading and a corroborated uplink "
+                      "relationship. Per-flow translation remains unmeasured."
+                    : "Possible double NAT: both devices report masquerading, but their physical "
+                      "relationship or identity is unconfirmed.";
+            finding.evidence = e.evidence;
+            finding.evidence << inner->evidence << outer->evidence;
+            out << finding;
+        }
+    return out;
+}
 AddressClass classifyAddress(const IpAddress &ip) {
     auto in = [&](const char *cidr) {
         auto subnet = IpSubnet::parse(cidr);
