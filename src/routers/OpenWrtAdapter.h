@@ -17,6 +17,11 @@ class OpenWrtAdapter final : public IRouterAdapter {
                                       const TaskContext &);
     Result<QJsonObject> write(const RouterCall &, const RouterWriteRequest &, const TaskContext &) override;
 
+    Result<QJsonObject> managedSectionState(const RouterCall &, const QString &config, const QString &section,
+                                            const TaskContext &);
+    Status restoreManagedOwnership(const RouterCall &, const QString &config, const QString &section,
+                                   const QString &deviceIdentity, const QByteArray &expectedStateDigest,
+                                   const TaskContext &);
     Result<QByteArray> configurationDigest(const RouterCall &, const QString &config, const TaskContext &);
 
   private:

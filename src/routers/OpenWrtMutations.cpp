@@ -492,4 +492,62 @@ Result<QByteArray> OpenWrtAdapter::configurationDigest(const RouterCall &call, c
     return result ? Result<QByteArray>::success(openWrtConfigDigest(result.value()))
                   : Result<QByteArray>::failure(result.error());
 }
+
+namespace {
+Result<QJsonObject> managedState(const QString &config, const QString &section, const QJsonObject &raw) {
+    if (!raw.contains(section))
+        return Result<QJsonObject>::success({{"exists", false}});
+    auto value = raw.value(section).toObject();
+    auto publicValue = publicSection(config, section, value);
+    if (!publicValue)
+        return publicValue;
+    for (auto it = value.begin(); it != value.end();)
+        if (it.key().startsWith('.') && it.key() != ".type")
+            it = value.erase(it);
+        else
+            ++it;
+    return Result<QJsonObject>::success(
+        {{"exists", true},
+         {"configuration", publicValue.value()},
+         {"rawFingerprint", QString::fromLatin1(openWrtConfigDigest(value))}});
+}
+bool managedName(const QString &config, const QString &section) {
+    static const QRegularExpression name("^netraxis_[a-f0-9]{32}$");
+    return (config == "dhcp" || config == "firewall") && name.match(section).hasMatch();
+}
+} // namespace
+Result<QJsonObject> OpenWrtAdapter::managedSectionState(const RouterCall &call, const QString &name,
+                                                        const QString &section, const TaskContext &task) {
+    if (!managedName(name, section))
+        return Result<QJsonObject>::failure(denied("Select an explicitly owned Netraxis resource."));
+    auto raw = config(call, name, task);
+    if (!raw)
+        return raw;
+    return managedState(name, section, raw.value());
+}
+Status OpenWrtAdapter::restoreManagedOwnership(const RouterCall &call, const QString &name,
+                                               const QString &section, const QString &device,
+                                               const QByteArray &expected, const TaskContext &task) {
+    if (!managedName(name, section) || device.isEmpty() || expected.size() != 64 ||
+        QByteArray::fromHex(expected).toHex() != expected)
+        return Status::failure(denied("A verified durable ownership receipt is required."));
+    auto board = identity(call, task);
+    if (!board)
+        return Status::failure(board.error());
+    if (board.value().stableDeviceId != device)
+        return Status::failure(conflict("The original router identity was not re-established."));
+    auto raw = config(call, name, task);
+    if (!raw)
+        return Status::failure(raw.error());
+    auto state = managedState(name, section, raw.value());
+    if (!state || state.value().value("exists") != true || openWrtConfigDigest(state.value()) != expected)
+        return Status::failure(conflict("The resource changed or no longer matches its creation receipt."));
+    auto type = raw.value().value(section).toObject().value(".type").toString();
+    if ((name == "dhcp" && type != "host") || (name == "firewall" && type != "redirect" && type != "rule"))
+        return Status::failure(
+            denied("Only owned reservation, mapping and firewall resources can be recovered."));
+    ownedSections_.insert(ownershipKey(call, name, section),
+                          openWrtConfigDigest(raw.value().value(section).toObject()));
+    return success();
+}
 } // namespace netraxis

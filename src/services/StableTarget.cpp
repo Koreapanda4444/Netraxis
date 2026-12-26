@@ -92,7 +92,7 @@ StableTargetPlan planStableTarget(const ServicePublishIntent &i, const Listening
                        QString::fromLatin1(nic->hardwareAddress.toHex(':'));
     step.desired = {{"address", i.targetAddress},
                     {"mac", QString::fromLatin1(nic->hardwareAddress.toHex(':'))},
-                    {"name", "Netraxis " + i.id.toString(QUuid::WithoutBraces)}};
+                    {"name", "netraxis-" + i.id.toString(QUuid::Id128).left(20)}};
     step.risks = {"Reservation changes affect future leases; lease-server identity and current address must "
                   "remain valid. No client address change is performed."};
     out.reservation = step;
