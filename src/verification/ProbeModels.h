@@ -1,5 +1,6 @@
 #pragma once
 #include "changes/ChangePreflight.h"
+#include <QJsonArray>
 namespace netraxis {
 enum class ProbeKind {
     Link,
@@ -54,6 +55,7 @@ struct DiagnosticRun {
     WorkspaceContext context;
     QDateTime startedAt, completedAt;
     QVector<ProbeResult> results;
+    QJsonArray assertionResults;
     Status validate() const;
     QJsonObject toJson() const;
     static Result<DiagnosticRun> fromJson(const QJsonObject &);

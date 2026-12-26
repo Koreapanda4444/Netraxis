@@ -3,7 +3,7 @@
 namespace netraxis {
 class Schema final {
   public:
-    static constexpr int Version = 15;
+    static constexpr int Version = 16;
     static Status migrate(SqliteStore &store);
 };
 } // namespace netraxis

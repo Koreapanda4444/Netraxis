@@ -212,7 +212,8 @@ Result<ProbeResult> ProbeResult::fromJson(const QJsonObject &o) {
 Status DiagnosticRun::validate() const {
     if (id.isNull() || context.workspaceId.isNull() || context.environmentSignature.size() != 64 ||
         !context.generation || !startedAt.isValid() || !completedAt.isValid() || completedAt < startedAt ||
-        results.isEmpty() || results.size() > 64)
+        results.isEmpty() || results.size() > 64 || assertionResults.size() > 64 ||
+        QJsonDocument(assertionResults).toJson(QJsonDocument::Compact).size() > 131072)
         return Status::failure(invalid());
     QSet<QUuid> ids;
     for (const auto &r : results)
@@ -233,11 +234,15 @@ QJsonObject DiagnosticRun::toJson() const {
             {"generation", QString::number(context.generation)},
             {"started", startedAt.toUTC().toString(Qt::ISODateWithMs)},
             {"completed", completedAt.toUTC().toString(Qt::ISODateWithMs)},
-            {"results", resultsJson}};
+            {"results", resultsJson},
+            {"assertions", assertionResults}};
 }
 Result<DiagnosticRun> DiagnosticRun::fromJson(const QJsonObject &o) {
     DiagnosticRun run;
     run.id = QUuid(o.value("id").toString());
+    if (o.contains("assertions") && !o.value("assertions").isArray())
+        return Result<DiagnosticRun>::failure(invalid());
+    run.assertionResults = o.value("assertions").toArray();
     run.context.workspaceId = QUuid(o.value("workspace").toString());
     run.context.environmentSignature = o.value("environment").toString().toLatin1();
     bool ok = false;

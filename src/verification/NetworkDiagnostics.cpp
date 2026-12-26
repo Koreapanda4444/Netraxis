@@ -168,6 +168,7 @@ ProbeResult diagnoseGateway(const ProbeSpec &s, const PlatformSnapshot &snapshot
     auto echo = nativeEcho(source.value(), *path.selected->value.gateway, index, qMin(2000, s.timeoutMs), t);
     r.elapsedMs = timer.nsecsElapsed() / 1000000.0;
     r.target = scoped.target;
+    r.metrics.insert("routeDestination", s.target);
     r.source = scoped.sourceAddress;
     if (!echo) {
         finishProbe(r, probeErrorOutcome(echo.error()), "The native gateway echo could not be measured.",
