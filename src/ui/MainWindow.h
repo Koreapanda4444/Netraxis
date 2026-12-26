@@ -13,12 +13,15 @@ class LanController;
 class DevicesPage;
 class RouterCoordinator;
 class RouterPage;
+class TopologyPage;
+class SqliteStore;
 class MainWindow final : public QMainWindow {
     Q_OBJECT
   public:
     MainWindow(TaskManager &tasks, SettingsStore &store, RuntimeSettings &settings);
     void setDatabasePath(const QString &path);
     void setRepository(CoreRepository *repository);
+    void setObservationStore(SqliteStore *);
     void showError(const Error &error);
   signals:
     void settingsChanged();
@@ -41,6 +44,7 @@ class MainWindow final : public QMainWindow {
     DevicesPage *devices_ = nullptr;
     RouterCoordinator *routerCoordinator_ = nullptr;
     RouterPage *routers_ = nullptr;
+    TopologyPage *topology_ = nullptr;
     QLabel *diagnosticResult_ = nullptr;
     quint64 diagnosticTask_ = 0;
 };

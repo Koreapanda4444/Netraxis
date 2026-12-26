@@ -107,6 +107,7 @@ int main(int argc, char **argv) {
         repository = std::make_unique<netraxis::CoreRepository>(database);
     netraxis::MainWindow window(tasks, settingsStore, settings);
     window.setRepository(repository.get());
+    window.setObservationStore(schema ? &database : nullptr);
     if (!schema)
         window.showError(schema.error());
     if (schema && loaded)

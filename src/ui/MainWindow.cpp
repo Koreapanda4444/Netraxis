@@ -5,6 +5,7 @@
 #include "WorkspacePage.h"
 #include "DevicesPage.h"
 #include "RouterPage.h"
+#include "TopologyPage.h"
 #include "core/Paths.h"
 #include "platform/SystemInfo.h"
 #include <QCloseEvent>
@@ -31,7 +32,7 @@ MainWindow::MainWindow(TaskManager &tasks, SettingsStore &store, RuntimeSettings
     auto *nav = new QListWidget(split);
     nav->setObjectName("navigation");
     nav->addItems(
-        {tr("Overview"), tr("Workspaces"), tr("Devices"), tr("Routers"), tr("Diagnostics"), tr("Settings")});
+        {tr("Overview"), tr("Workspaces"), tr("Devices"), tr("Routers"), tr("Topology"), tr("Diagnostics"), tr("Settings")});
     nav->setMinimumWidth(140);
     workspaceSession_ = new WorkspaceSession(this);
     auto *pages = new QStackedWidget(split);
@@ -53,6 +54,9 @@ MainWindow::MainWindow(TaskManager &tasks, SettingsStore &store, RuntimeSettings
     routerCoordinator_ = new RouterCoordinator(tasks_, *lan_, this);
     routers_ = new RouterPage(*routerCoordinator_);
     pages->addWidget(routers_);
+    topology_ = new TopologyPage(*lan_, *routerCoordinator_);
+    connect(topology_, &TopologyPage::platformRefreshRequested, platformPage, &PlatformStatusPage::refresh);
+    pages->addWidget(topology_);
     pages->addWidget(diagnostics());
     pages->addWidget(settingsPage());
     split->setStretchFactor(1, 1);
@@ -200,6 +204,7 @@ QWidget *MainWindow::settingsPage() {
     scroll->setWidget(page);
     return scroll;
 }
+void MainWindow::setObservationStore(SqliteStore *store) { topology_->setStore(store); }
 void MainWindow::setDatabasePath(const QString &path) { storage_->setDatabasePath(path); }
 void MainWindow::setRepository(CoreRepository *repository) {
     workspaceSession_->setRepository(repository);
