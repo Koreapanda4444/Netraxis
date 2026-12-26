@@ -9,13 +9,41 @@ RoutePath selectRoutePath(const PlatformSnapshot &s, const IpAddress &destinatio
         path.limitations << "Native routes or interfaces unavailable.";
         return path;
     }
+    QString policyTable = table;
+    bool canonicalPolicy = true, hasPolicy = false;
+    if (s.routingRules.observations)
+        for (const auto &o : *s.routingRules.observations) {
+            const auto &rule = o.value;
+            if (rule.family != (destination.isV4() ? 4 : 6))
+                continue;
+            hasPolicy = true;
+            auto src = IpSubnet::parse(rule.source), dst = IpSubnet::parse(rule.destination);
+            bool standard = (rule.table == 255 && rule.priority == 0) ||
+                            (rule.table == 254 && rule.priority == 32766) ||
+                            (rule.table == 253 && rule.priority == 32767);
+            canonicalPolicy &= standard && rule.action == "1" && rule.selectors.isEmpty() && src && dst &&
+                               src.value().prefix() == 0 && dst.value().prefix() == 0 &&
+                               o.evidence.freshness() == Freshness::Fresh;
+        }
+    if (table.isEmpty() && hasPolicy && canonicalPolicy)
+        for (const auto &candidate : {QString("255"), QString("254"), QString("253")}) {
+            bool found = false;
+            for (const auto &o : *s.routes.observations)
+                if (o.value.nativeTable == candidate && o.value.destination &&
+                    o.value.destination->contains(destination) && o.evidence.freshness() == Freshness::Fresh)
+                    found = true;
+            if (found) {
+                policyTable = candidate;
+                break;
+            }
+        }
     int longest = -1;
     for (const auto &o : *s.routes.observations) {
         const auto &r = o.value;
         if (!r.validate() || !r.destination || !r.destination->contains(destination) ||
             o.evidence.freshness() != Freshness::Fresh || o.evidence.kind != EvidenceKind::Observed ||
             (!interfaceId.isNull() && r.interfaceId != interfaceId) ||
-            (!table.isEmpty() && r.nativeTable != table))
+            (!policyTable.isEmpty() && r.nativeTable != policyTable))
             continue;
         const auto iface = std::find_if(
             s.interfaces.observations->begin(), s.interfaces.observations->end(), [&](const auto &i) {
@@ -47,7 +75,7 @@ RoutePath selectRoutePath(const PlatformSnapshot &s, const IpAddress &destinatio
         path.limitations << "Matching routes span routing tables; policy selection is unresolved.";
         return path;
     }
-    if (s.routingRules.observations && !s.routingRules.observations->isEmpty() && table.isEmpty()) {
+    if (hasPolicy && !canonicalPolicy && table.isEmpty()) {
         path.limitations << "Policy routing is present; choose an applicable table after reviewing source "
                             "and policy selectors.";
         return path;
